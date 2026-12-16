@@ -69,7 +69,7 @@ impl MemoryInterface for SystemBus {
     fn load_8(&mut self, address: u32, access_pattern: u8) -> u32 {
         self.cycle(address, access_pattern, AccessWidth::Byte);
         let value = self.read_8(address) as u32;
-        self.latch_dma_open_bus(access_pattern, value);
+        self.latch_dma_open_bus(access_pattern, value, AccessWidth::Byte);
         value
     }
 
@@ -86,7 +86,7 @@ impl MemoryInterface for SystemBus {
             self.last_instruction_fetch.pipeline = [self.last_instruction_fetch.pipeline[1], value];
         }
 
-        self.latch_dma_open_bus(access_pattern, (value << 16) | value);
+        self.latch_dma_open_bus(access_pattern, value, AccessWidth::HalfWord);
         value
     }
 
@@ -103,27 +103,26 @@ impl MemoryInterface for SystemBus {
             self.last_instruction_fetch.pipeline = [self.last_instruction_fetch.pipeline[1], value];
         }
 
-        self.latch_dma_open_bus(access_pattern, value);
+        self.latch_dma_open_bus(access_pattern, value, AccessWidth::Word);
         value
     }
 
     fn store_8(&mut self, address: u32, value: u8, access_pattern: u8) {
         self.cycle(address, access_pattern, AccessWidth::Byte);
         self.write_8(address, value);
-        self.latch_dma_open_bus(access_pattern, u32::from(value));
+        self.latch_dma_open_bus(access_pattern, value as u32, AccessWidth::Byte);
     }
 
     fn store_16(&mut self, address: u32, value: u16, access_pattern: u8) {
         self.cycle(address, access_pattern, AccessWidth::HalfWord);
         self.write_16(address, value);
-        let value = u32::from(value);
-        self.latch_dma_open_bus(access_pattern, (value << 16) | value);
+        self.latch_dma_open_bus(access_pattern, value as u32, AccessWidth::HalfWord);
     }
 
     fn store_32(&mut self, address: u32, value: u32, access_pattern: u8) {
         self.cycle(address, access_pattern, AccessWidth::Word);
         self.write_32(address, value);
-        self.latch_dma_open_bus(access_pattern, value);
+        self.latch_dma_open_bus(access_pattern, value, AccessWidth::Word);
     }
 
     fn idle_cycle(&mut self) {
@@ -297,9 +296,12 @@ impl SystemBus {
         }
     }
 
-    fn latch_dma_open_bus(&mut self, access: u8, value: u32) {
+    fn latch_dma_open_bus(&mut self, access: u8, value: u32, width: AccessWidth) {
         if AccessPattern::Dma.is_set(access) {
-            self.dma_open_bus_value = value;
+            self.dma_open_bus_value = match width {
+                AccessWidth::HalfWord => (value << 16) | value,
+                AccessWidth::Byte | AccessWidth::Word => value,
+            };
         }
     }
 
