@@ -16,6 +16,7 @@ use super::{CpuMode, CpuState, psr::ProgramStatusRegister};
 #[getset(get = "pub")]
 pub struct CpuSnapshot {
     general_registers: [u32; 16],
+    banked_registers_usr: [u32; 7],
     banked_registers_fiq: [u32; 7],
     banked_registers_svc: [u32; 2],
     banked_registers_abt: [u32; 2],
@@ -37,13 +38,14 @@ const NEVER_EXECUTED_OPCODE: u32 = 0xF000_0000;
 #[getset(get = "pub", set = "pub")]
 pub struct Arm7tdmiCpu<I: MemoryInterface> {
     general_registers: [u32; 16],
+    banked_registers_usr: [u32; 7], //r8 to r14
     banked_registers_fiq: [u32; 7], //r8 to r14
     banked_registers_svc: [u32; 2], //r13 to r14
     banked_registers_abt: [u32; 2], //r13 to r14
     banked_registers_irq: [u32; 2], //r13 to r14
     banked_registers_und: [u32; 2], //r13 to r14
     spsrs: [ProgramStatusRegister; 5],
-    #[getset(get_mut = "pub")]
+    #[getset(skip)]
     cpsr: ProgramStatusRegister,
     pipeline: [u32; 2],
     next_access_pattern: u8,
@@ -112,6 +114,7 @@ impl<I: MemoryInterface> Arm7tdmiCpu<I> {
     pub fn new(bus: I, bios_loaded: bool) -> Self {
         let mut cpu = Arm7tdmiCpu {
             general_registers: [0; 16],
+            banked_registers_usr: [0; 7], //r8 to r14
             banked_registers_fiq: [0; 7], //r8 to r14
             banked_registers_svc: [0; 2], //r13 to r14
             banked_registers_abt: [0; 2], //r13 to r14
@@ -128,17 +131,17 @@ impl<I: MemoryInterface> Arm7tdmiCpu<I> {
 
         match bios_loaded {
             true => {
-                cpu.cpsr.set_mode(CpuMode::Supervisor);
+                cpu.change_mode(CpuMode::Supervisor);
                 cpu.cpsr.set_irq_disable(true);
                 cpu.cpsr.set_fiq_disable(true);
             }
             false => {
+                cpu.change_mode(CpuMode::System);
                 cpu.general_registers[SP] = 0x03007F00;
                 cpu.general_registers[LR] = 0x08000000;
                 cpu.general_registers[PC] = 0x08000000;
                 cpu.banked_registers_svc[0] = 0x3007FE0;
                 cpu.banked_registers_irq[0] = 0x3007FA0;
-                cpu.cpsr.set_mode(CpuMode::System);
                 cpu.cpsr.set_irq_disable(false);
             }
         }
@@ -224,42 +227,70 @@ impl<I: MemoryInterface> Arm7tdmiCpu<I> {
     }
 
     pub fn register(&self, index: usize) -> u32 {
-        match index {
-            0..=7 | 15 => self.general_registers[index],
-            8..=12 => match self.cpsr.mode() == CpuMode::Fiq {
-                true => self.banked_registers_fiq[index - 8],
-                false => self.general_registers[index],
-            },
-            13 | 14 => match self.cpsr.mode() {
-                CpuMode::System | CpuMode::User => self.general_registers[index],
-                CpuMode::Fiq => self.banked_registers_fiq[index - 8],
-                CpuMode::Irq => self.banked_registers_irq[index - 13],
-                CpuMode::Supervisor => self.banked_registers_svc[index - 13],
-                CpuMode::Abort => self.banked_registers_abt[index - 13],
-                CpuMode::Undefined => self.banked_registers_und[index - 13],
-                CpuMode::Invalid => panic!("invalid mode"),
-            },
-            _ => panic!("Index out of range"),
-        }
+        self.general_registers[index]
     }
 
     pub fn set_register(&mut self, index: usize, value: u32) {
-        match index {
-            0..=7 | 15 => self.general_registers[index] = value,
-            8..=12 => match self.cpsr.mode() == CpuMode::Fiq {
-                true => self.banked_registers_fiq[index - 8] = value,
-                false => self.general_registers[index] = value,
-            },
-            13 | 14 => match self.cpsr.mode() {
-                CpuMode::System | CpuMode::User => self.general_registers[index] = value,
-                CpuMode::Fiq => self.banked_registers_fiq[index - 8] = value,
-                CpuMode::Supervisor => self.banked_registers_svc[index - 13] = value,
-                CpuMode::Abort => self.banked_registers_abt[index - 13] = value,
-                CpuMode::Irq => self.banked_registers_irq[index - 13] = value,
-                CpuMode::Undefined => self.banked_registers_und[index - 13] = value,
-                CpuMode::Invalid => panic!("invalid mode"),
-            },
-            _ => panic!("Index out of range"),
+        self.general_registers[index] = value;
+    }
+
+    #[inline(always)]
+    pub fn cpsr(&self) -> &ProgramStatusRegister {
+        &self.cpsr
+    }
+
+    #[inline(always)]
+    pub fn cpsr_mut(&mut self) -> &mut ProgramStatusRegister {
+        &mut self.cpsr
+    }
+
+    pub fn set_cpsr(&mut self, cpsr: ProgramStatusRegister) {
+        self.change_mode(cpsr.mode());
+        self.cpsr = cpsr;
+    }
+
+    pub fn change_mode(&mut self, new_mode: CpuMode) {
+        let current_mode = self.cpsr.mode();
+        let uses_user_bank = |mode| matches!(mode, CpuMode::User | CpuMode::System | CpuMode::Invalid);
+
+        if current_mode == new_mode || (uses_user_bank(current_mode) && uses_user_bank(new_mode)) {
+            self.cpsr.set_mode(new_mode);
+            return;
+        }
+
+        if current_mode == CpuMode::Fiq {
+            self.banked_registers_fiq[..5].copy_from_slice(&self.general_registers[8..13]);
+            self.general_registers[8..13].copy_from_slice(&self.banked_registers_usr[..5]);
+        }
+
+        if new_mode == CpuMode::Fiq {
+            self.banked_registers_usr[..5].copy_from_slice(&self.general_registers[8..13]);
+            self.general_registers[8..13].copy_from_slice(&self.banked_registers_fiq[..5]);
+        }
+
+        let sp = self.general_registers[SP];
+        let lr = self.general_registers[LR];
+        let current_bank = self.banked_registers_mut(current_mode);
+        current_bank[current_bank.len() - 2] = sp;
+        current_bank[current_bank.len() - 1] = lr;
+
+        let new_bank = self.banked_registers_mut(new_mode);
+        let sp = new_bank[new_bank.len() - 2];
+        let lr = new_bank[new_bank.len() - 1];
+        self.general_registers[SP] = sp;
+        self.general_registers[LR] = lr;
+
+        self.cpsr.set_mode(new_mode);
+    }
+
+    fn banked_registers_mut(&mut self, mode: CpuMode) -> &mut [u32] {
+        match mode {
+            CpuMode::User | CpuMode::System | CpuMode::Invalid => &mut self.banked_registers_usr,
+            CpuMode::Fiq => &mut self.banked_registers_fiq,
+            CpuMode::Supervisor => &mut self.banked_registers_svc,
+            CpuMode::Abort => &mut self.banked_registers_abt,
+            CpuMode::Irq => &mut self.banked_registers_irq,
+            CpuMode::Undefined => &mut self.banked_registers_und,
         }
     }
 
@@ -309,7 +340,7 @@ impl<I: MemoryInterface> Arm7tdmiCpu<I> {
         };
 
         self.set_mode_spsr(mode, self.cpsr);
-        self.cpsr.set_mode(mode);
+        self.change_mode(mode);
         if disable_irq {
             self.cpsr.set_irq_disable(true);
         }
@@ -428,6 +459,7 @@ impl<I: MemoryInterface> SaveState for Arm7tdmiCpu<I> {
     fn save_state(&self) -> Self::Snapshot {
         CpuSnapshot {
             general_registers: self.general_registers,
+            banked_registers_usr: self.banked_registers_usr,
             banked_registers_fiq: self.banked_registers_fiq,
             banked_registers_svc: self.banked_registers_svc,
             banked_registers_abt: self.banked_registers_abt,
@@ -443,6 +475,7 @@ impl<I: MemoryInterface> SaveState for Arm7tdmiCpu<I> {
     fn load_state(&mut self, snapshot: Self::Snapshot) {
         let CpuSnapshot {
             general_registers,
+            banked_registers_usr,
             banked_registers_fiq,
             banked_registers_svc,
             banked_registers_abt,
@@ -455,6 +488,7 @@ impl<I: MemoryInterface> SaveState for Arm7tdmiCpu<I> {
         } = snapshot;
 
         self.general_registers = general_registers;
+        self.banked_registers_usr = banked_registers_usr;
         self.banked_registers_fiq = banked_registers_fiq;
         self.banked_registers_svc = banked_registers_svc;
         self.banked_registers_abt = banked_registers_abt;
@@ -480,6 +514,7 @@ mod tests {
     fn restore_and_save() {
         let snapshot = CpuSnapshot {
             general_registers: std::array::from_fn(|i| 0x100 + i as u32),
+            banked_registers_usr: std::array::from_fn(|i| 0x800 + i as u32),
             banked_registers_fiq: std::array::from_fn(|i| 0x200 + i as u32),
             banked_registers_svc: [0x300, 0x301],
             banked_registers_abt: [0x400, 0x401],

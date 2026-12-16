@@ -5,16 +5,6 @@ pub unsafe extern "C" fn is_condition_met<I: MemoryInterface>(cpu: *mut Arm7tdmi
     cpu.is_condition_met(condition.into()) as u32
 }
 
-pub unsafe extern "C" fn register<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>, register: u32) -> u32 {
-    let cpu = unsafe { &*cpu };
-    cpu.register(register as usize)
-}
-
-pub unsafe extern "C" fn set_register<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>, register: u32, value: u32) {
-    let cpu = unsafe { &mut *cpu };
-    cpu.set_register(register as usize, value);
-}
-
 pub unsafe extern "C" fn spsr<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) -> u32 {
     let cpu = unsafe { &*cpu };
     cpu.spsr().into_bits()
@@ -57,7 +47,7 @@ pub unsafe extern "C" fn cpsr_mode<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>)
 
 pub unsafe extern "C" fn set_cpsr_mode<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>, value: u32) {
     let cpu = unsafe { &mut *cpu };
-    cpu.cpsr_mut().set_mode(CpuMode::from_bits(value as u8));
+    cpu.change_mode(CpuMode::from_bits(value as u8));
 }
 
 pub unsafe extern "C" fn set_cpsr<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>, value: u32) {
@@ -79,7 +69,7 @@ pub unsafe extern "C" fn enter_user_mode<I: MemoryInterface>(cpu: *mut Arm7tdmiC
     let cpu = unsafe { &mut *cpu };
     let mode = cpu.cpsr().mode();
     if ![CpuMode::User, CpuMode::System].contains(&mode) {
-        cpu.cpsr_mut().set_mode(CpuMode::User);
+        cpu.change_mode(CpuMode::User);
     }
     mode as u32
 }

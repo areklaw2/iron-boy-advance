@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use ironboyadvance_common::memory::{AccessPattern, AccessWidth, SystemMemoryAccess};
 
 use crate::memory::MemoryInterface;
-use crate::{CpuState, ExecutionStrategy, cpu::Arm7tdmiCpu, psr::ProgramStatusRegister};
+use crate::{CpuMode, CpuState, ExecutionStrategy, cpu::Arm7tdmiCpu, psr::ProgramStatusRegister};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -350,6 +350,7 @@ fn run_test_file<S: ExecutionStrategy<TestBus>>(
         let initial_state = test.initial_state;
         let final_state = test.final_state;
 
+        cpu.change_mode(CpuMode::User);
         cpu.set_general_registers(initial_state.r);
         cpu.set_banked_registers_fiq(initial_state.r_fiq);
         cpu.set_banked_registers_svc(initial_state.r_svc);
@@ -365,6 +366,9 @@ fn run_test_file<S: ExecutionStrategy<TestBus>>(
 
         block_cache_flush(strategy);
         strategy.cycle(&mut cpu);
+
+        let final_cpsr = *cpu.cpsr();
+        cpu.change_mode(CpuMode::User);
 
         assert_eq!(
             cpu.general_registers(),
@@ -419,7 +423,7 @@ fn run_test_file<S: ExecutionStrategy<TestBus>>(
             CpuState::Thumb => (opcode & 0xFFC0) == 0x4340,
         };
 
-        let actual = cpu.cpsr_mut();
+        let mut actual = final_cpsr;
         if is_mutliply {
             actual.set_carry(expected.carry());
         }

@@ -128,6 +128,11 @@ fn report_mismatch(previous_line: Option<&TraceLine>, interpreter_line: &TraceLi
         "spsrs differs at position {position}"
     );
     assert_eq!(
+        interpreter_snapshot.banked_registers_usr(),
+        jit_snapshot.banked_registers_usr(),
+        "banked_registers_usr differs at position {position}"
+    );
+    assert_eq!(
         interpreter_snapshot.banked_registers_fiq(),
         jit_snapshot.banked_registers_fiq(),
         "banked_registers_fiq differs at position {position}"

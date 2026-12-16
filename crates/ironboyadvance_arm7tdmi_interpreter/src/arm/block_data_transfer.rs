@@ -23,7 +23,7 @@ impl Execute for BlockDataTransfer {
 
         let mode = cpu.cpsr().mode();
         if switch_mode && ![CpuMode::User, CpuMode::System].contains(&mode) {
-            cpu.cpsr_mut().set_mode(CpuMode::User);
+            cpu.change_mode(CpuMode::User);
         }
 
         let add = self.add();
@@ -111,7 +111,7 @@ impl Execute for BlockDataTransfer {
         }
 
         if switch_mode {
-            cpu.cpsr_mut().set_mode(mode);
+            cpu.change_mode(mode);
         }
 
         action
