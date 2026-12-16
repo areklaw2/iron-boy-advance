@@ -416,6 +416,10 @@ impl<I: MemoryInterface> Arm7tdmiCpu<I> {
     pub const fn cpsr_offset() -> usize {
         std::mem::offset_of!(Self, cpsr)
     }
+
+    pub const fn bus_offset() -> usize {
+        std::mem::offset_of!(Self, bus)
+    }
 }
 
 impl<I: MemoryInterface> SaveState for Arm7tdmiCpu<I> {

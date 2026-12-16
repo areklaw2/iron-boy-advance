@@ -49,12 +49,12 @@ impl JitInterface for DummyBus {
         vec![]
     }
 
-    fn block_exit_pending(&mut self, _irq_enabled: bool) -> bool {
-        false
-    }
-
     fn unmirrored_address(&self, address: u32) -> u32 {
         address
+    }
+
+    fn block_exit_flags_offset() -> usize {
+        unimplemented!()
     }
 }
 

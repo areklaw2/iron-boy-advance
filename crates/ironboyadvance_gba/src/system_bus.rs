@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use getset::{Getters, MutGetters};
 use ironboyadvance_arm7tdmi::{CpuState, memory::MemoryInterface};
-use ironboyadvance_arm7tdmi_jit::JitInterface;
+use ironboyadvance_arm7tdmi_jit::{HALTED_BIT, INTERRUPT_PENDING_BIT, JitInterface, OVERWRITE_PENDING_BIT};
 use ironboyadvance_common::{
     memory::{AccessPattern, AccessWidth, SystemMemoryAccess},
     scheduler::Scheduler,
@@ -52,8 +52,10 @@ impl Default for LastInstructionFetch {
     }
 }
 
+#[repr(C)]
 #[derive(Getters, MutGetters)]
 pub struct SystemBus {
+    block_exit_flags: u8,
     bios: Bios,
     memory: Memory,
     #[getset(get = "pub", get_mut = "pub")]
@@ -70,6 +72,7 @@ impl MemoryInterface for SystemBus {
         self.cycle(address, access_pattern, AccessWidth::Byte);
         let value = self.read_8(address) as u32;
         self.latch_dma_open_bus(access_pattern, value, AccessWidth::Byte);
+        self.update_block_exit_flags();
         value
     }
 
@@ -87,6 +90,7 @@ impl MemoryInterface for SystemBus {
         }
 
         self.latch_dma_open_bus(access_pattern, value, AccessWidth::HalfWord);
+        self.update_block_exit_flags();
         value
     }
 
@@ -104,6 +108,7 @@ impl MemoryInterface for SystemBus {
         }
 
         self.latch_dma_open_bus(access_pattern, value, AccessWidth::Word);
+        self.update_block_exit_flags();
         value
     }
 
@@ -111,18 +116,21 @@ impl MemoryInterface for SystemBus {
         self.cycle(address, access_pattern, AccessWidth::Byte);
         self.write_8(address, value);
         self.latch_dma_open_bus(access_pattern, value as u32, AccessWidth::Byte);
+        self.update_block_exit_flags();
     }
 
     fn store_16(&mut self, address: u32, value: u16, access_pattern: u8) {
         self.cycle(address, access_pattern, AccessWidth::HalfWord);
         self.write_16(address, value);
         self.latch_dma_open_bus(access_pattern, value as u32, AccessWidth::HalfWord);
+        self.update_block_exit_flags();
     }
 
     fn store_32(&mut self, address: u32, value: u32, access_pattern: u8) {
         self.cycle(address, access_pattern, AccessWidth::Word);
         self.write_32(address, value);
         self.latch_dma_open_bus(access_pattern, value, AccessWidth::Word);
+        self.update_block_exit_flags();
     }
 
     fn idle_cycle(&mut self) {
@@ -131,6 +139,7 @@ impl MemoryInterface for SystemBus {
         }
         self.scheduler.borrow_mut().step(1);
         self.handle_events();
+        self.update_block_exit_flags();
     }
 
     fn halted(&self) -> bool {
@@ -175,13 +184,9 @@ impl JitInterface for SystemBus {
     }
 
     fn take_overwritten_addresses(&mut self) -> Vec<u32> {
-        self.memory.take_overwritten_addresses()
-    }
-
-    fn block_exit_pending(&mut self, irq_enabled: bool) -> bool {
-        self.memory.overwrite_pending()
-            || self.halt_mode() == HaltMode::Halted
-            || (irq_enabled && self.io_registers.interrupt_controller().interrupt_pending())
+        let addresses = self.memory.take_overwritten_addresses();
+        self.update_block_exit_flags();
+        addresses
     }
 
     fn unmirrored_address(&self, address: u32) -> u32 {
@@ -190,6 +195,10 @@ impl JitInterface for SystemBus {
             WRAM_CHIP_BASE => WRAM_CHIP_BASE | (address & 0x7FFF),
             _ => address,
         }
+    }
+
+    fn block_exit_flags_offset() -> usize {
+        std::mem::offset_of!(Self, block_exit_flags)
     }
 }
 
@@ -285,6 +294,7 @@ impl SystemMemoryAccess for SystemBus {
 impl SystemBus {
     pub fn new(cartridge: Cartridge, bios: Bios, scheduler: Rc<RefCell<Scheduler<GbaEvent>>>) -> Self {
         SystemBus {
+            block_exit_flags: 0,
             bios,
             memory: Memory::new(),
             io_registers: IoRegisters::new(scheduler.clone()),
@@ -402,6 +412,7 @@ impl SystemBus {
 
     pub fn un_halt(&mut self) {
         self.io_registers.system_controller_mut().set_halt_mode(HaltMode::Running);
+        self.update_block_exit_flags();
     }
 
     fn handle_ppu_event(&mut self, ppu_event: PpuEvent, timestamp: usize) {
@@ -474,5 +485,11 @@ impl SystemBus {
             WRAM_BOARD_BASE | WRAM_CHIP_BASE => self.memory.read_8(address),
             _ => 0xFF,
         }
+    }
+
+    fn update_block_exit_flags(&mut self) {
+        self.block_exit_flags = (self.memory.overwrite_pending() as u8) << OVERWRITE_PENDING_BIT
+            | ((self.halt_mode() == HaltMode::Halted) as u8) << HALTED_BIT
+            | (self.io_registers.interrupt_controller().interrupt_pending() as u8) << INTERRUPT_PENDING_BIT;
     }
 }

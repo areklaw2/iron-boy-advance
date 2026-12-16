@@ -1,7 +1,5 @@
 use ironboyadvance_arm7tdmi::{alu, cpu::Arm7tdmiCpu, memory::MemoryInterface};
 
-use crate::JitInterface;
-
 pub unsafe extern "C" fn pipeline_flush<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) {
     let cpu = unsafe { &mut *cpu };
     cpu.pipeline_flush();
@@ -44,10 +42,4 @@ pub unsafe extern "C" fn fetch_next_thumb<I: MemoryInterface>(cpu: *mut Arm7tdmi
     let next = cpu.fetch_thumb_instruction(pc, access_pattern as u8);
 
     cpu.set_pipeline([pipeline[1], next]);
-}
-
-pub unsafe extern "C" fn should_exit_block<I: MemoryInterface + JitInterface>(cpu: *mut Arm7tdmiCpu<I>) -> u32 {
-    let cpu = unsafe { &mut *cpu };
-    let irq_enabled = !cpu.cpsr().irq_disable();
-    cpu.bus_mut().block_exit_pending(irq_enabled) as u32
 }

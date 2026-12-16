@@ -21,6 +21,11 @@ const PIPELINE_FLUSH: u32 = 0xFFFF_FFFF;
 const MAX_BLOCK_INSTRUCTIONS: u32 = 32;
 const MAX_CODE_BUFFER_SIZE: usize = 16 * 1024 * 1024;
 
+pub const OVERWRITE_PENDING_BIT: u32 = 0;
+pub const HALTED_BIT: u32 = 1;
+pub const INTERRUPT_PENDING_BIT: u32 = 2;
+const IRQ_DISABLE_BIT: u32 = 7;
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CompiledBlock {
     offset: AssemblyOffset,
@@ -42,7 +47,7 @@ pub trait JitInterface {
 
     fn take_overwritten_addresses(&mut self) -> Vec<u32>;
 
-    fn block_exit_pending(&mut self, irq_enabled: bool) -> bool;
+    fn block_exit_flags_offset() -> usize;
 
     fn unmirrored_address(&self, address: u32) -> u32;
 }

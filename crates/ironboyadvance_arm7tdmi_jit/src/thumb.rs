@@ -1,6 +1,6 @@
 use crate::{
-    Compile, CompiledBlock, JitInterface, MAX_BLOCK_INSTRUCTIONS, emit_call, emit_epilogue, emit_immediate_32,
-    emit_prologue, guest,
+    Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface, MAX_BLOCK_INSTRUCTIONS,
+    OVERWRITE_PENDING_BIT, emit_call, emit_epilogue, emit_immediate_32, emit_prologue, guest,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -131,17 +131,21 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
             break;
         };
 
+        let exit_flags_offset = (Arm7tdmiCpu::<I>::bus_offset() + I::block_exit_flags_offset()) as u32;
+        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
         dynasm! { assembler
             ; .arch aarch64
-            ; mov x0, x19
-        }
-        emit_call(assembler, guest::should_exit_block::<I> as *const ());
-        dynasm! { assembler
-            ; .arch aarch64
-            ; tbnz w0, #0, >block_exit
+            ; ldrb w0, [x19, #exit_flags_offset]
+            ; tst w0, #1 << OVERWRITE_PENDING_BIT | 1 << HALTED_BIT
+            ; b.ne >block_exit
+            ; tbz w0, #INTERRUPT_PENDING_BIT, >no_interrupt
+            ; ldr w1, [x19, #cpsr_offset]
+            ; tbz w1, #IRQ_DISABLE_BIT, >block_exit
+            ; no_interrupt:
             ; mov x0, x19
             ; mov w1, w20
         }
+
         emit_call(assembler, guest::fetch_next_thumb::<I> as *const ());
 
         address = next_address;
