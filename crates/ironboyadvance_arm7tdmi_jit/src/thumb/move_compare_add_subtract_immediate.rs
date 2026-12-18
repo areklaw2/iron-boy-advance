@@ -1,10 +1,11 @@
 use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
-    CpuAction, MovCmpAddSubImmediateOpcode, memory::MemoryInterface, thumb::MoveCompareAddSubtractImmediate,
+    CpuAction, MovCmpAddSubImmediateOpcode, cpu::Arm7tdmiCpu, memory::MemoryInterface,
+    thumb::MoveCompareAddSubtractImmediate,
 };
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{Compile, NZCV, emit_action, emit_register, emit_set_register};
 
 impl Compile for MoveCompareAddSubtractImmediate {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -14,52 +15,48 @@ impl Compile for MoveCompareAddSubtractImmediate {
         let opcode: MovCmpAddSubImmediateOpcode = self.opcode().into();
 
         emit_register::<I>(assembler, rd, 20);
+        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
 
         match opcode {
             MOV => {
                 dynasm! { assembler
                     ; .arch aarch64
-                    ; mov x0, x19
+                    ; mov w0, #offset
+                    ; tst w0, w0
+                    ; mrs x1, NZCV
+                    ; lsr w1, w1, #24
+                    ; ldrb w2, [x19, #cpsr_offset + 3]
+                    ; and w2, w2, #0x30
+                    ; orr w1, w1, w2
+                    ; strb w1, [x19, #cpsr_offset + 3]
                 }
-                emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov w3, w0
-                    ; mov x0, x19
-                    ; mov w1, #1
-                    ; mov w2, #offset
-                }
-                emit_call(assembler, guest::mov::<I> as *const ());
             }
             CMP => {
                 dynasm! { assembler
                     ; .arch aarch64
-                    ; mov x0, x19
-                    ; mov w1, #1
-                    ; mov w2, w20
-                    ; mov w3, #offset
+                    ; cmp w20, #offset
+                    ; mrs x1, NZCV
+                    ; lsr w1, w1, #24
+                    ; strb w1, [x19, #cpsr_offset + 3]
                 }
-                emit_call(assembler, guest::cmp::<I> as *const ());
             }
             ADD => {
                 dynasm! { assembler
                     ; .arch aarch64
-                    ; mov x0, x19
-                    ; mov w1, #1
-                    ; mov w2, w20
-                    ; mov w3, #offset
+                    ; adds w0, w20, #offset
+                    ; mrs x1, NZCV
+                    ; lsr w1, w1, #24
+                    ; strb w1, [x19, #cpsr_offset + 3]
                 }
-                emit_call(assembler, guest::add::<I> as *const ());
             }
             SUB => {
                 dynasm! { assembler
                     ; .arch aarch64
-                    ; mov x0, x19
-                    ; mov w1, #1
-                    ; mov w2, w20
-                    ; mov w3, #offset
+                    ; subs w0, w20, #offset
+                    ; mrs x1, NZCV
+                    ; lsr w1, w1, #24
+                    ; strb w1, [x19, #cpsr_offset + 3]
                 }
-                emit_call(assembler, guest::sub::<I> as *const ());
             }
         }
 

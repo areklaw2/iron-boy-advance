@@ -1,5 +1,9 @@
-use dynasmrt::{Assembler, AssemblyOffset, DynasmApi, Executor, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{CpuAction, CpuState, ExecutionStrategy, cpu::Arm7tdmiCpu, memory::MemoryInterface};
+use dynasmrt::{
+    Assembler, AssemblyOffset, DynamicLabel, DynasmApi, DynasmLabelApi, Executor, aarch64::Aarch64Relocation, dynasm,
+};
+use ironboyadvance_arm7tdmi::{
+    Condition, CpuAction, CpuState, ExecutionStrategy, cpu::Arm7tdmiCpu, memory::MemoryInterface,
+};
 use rustc_hash::FxHashMap;
 use thiserror::Error;
 
@@ -25,6 +29,7 @@ pub const OVERWRITE_PENDING_BIT: u32 = 0;
 pub const HALTED_BIT: u32 = 1;
 pub const INTERRUPT_PENDING_BIT: u32 = 2;
 const IRQ_DISABLE_BIT: u32 = 7;
+const NZCV: u32 = 0x5A10;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CompiledBlock {
