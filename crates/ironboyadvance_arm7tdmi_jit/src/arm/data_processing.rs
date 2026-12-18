@@ -3,13 +3,15 @@ use ironboyadvance_arm7tdmi::{
     CpuAction, DataProcessingOpcode,
     arm::DataProcessing,
     barrel_shifter::{ShiftBy, ShiftType},
-    cpu::PC,
+    cpu::{Arm7tdmiCpu, PC},
     memory::MemoryInterface,
 };
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
+use crate::{
+    Compile, NZCV, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_register, emit_set_register, guest,
+};
 
 impl Compile for DataProcessing {
     #[allow(clippy::useless_conversion)]
@@ -29,39 +31,24 @@ impl Compile for DataProcessing {
         let set_flags = self.sets_flags();
 
         let needs_carry = set_flags && matches!(opcode, AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN);
-
-        let no_operand1 = matches!(opcode, MOV | MVN);
-        let operand2_arg_register: u8 = if no_operand1 { 2 } else { 3 };
-        let carry_arg_register: u8 = if no_operand1 { 3 } else { 4 };
-
-        let swap_operands = matches!(opcode, RSB | RSC);
-        let operand1_arg_register: u8 = if swap_operands { 3 } else { 2 };
-        let computed_value_arg_register: u8 = if swap_operands { 2 } else { operand2_arg_register };
+        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
 
         emit_register::<I>(assembler, rn, 20);
 
         match (is_immediate, shift_by) {
             (true, _) => match needs_carry {
                 false => {
-                    emit_immediate_32(assembler, computed_value_arg_register, immediate.rotate_right(rotate));
+                    emit_immediate_32(assembler, 23, immediate.rotate_right(rotate));
                 }
                 true if rotate == 0 => {
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; mov x0, x19
-                    }
-                    emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; mov W(carry_arg_register), w0
-                    }
-                    emit_immediate_32(assembler, operand2_arg_register, immediate);
+                    emit_cpsr_carry::<I>(assembler, 24);
+                    emit_immediate_32(assembler, 23, immediate);
                 }
                 true => {
                     let value = immediate.rotate_right(rotate);
                     let carry = value >> 31;
-                    emit_immediate_32(assembler, operand2_arg_register, value);
-                    emit_immediate_32(assembler, carry_arg_register, carry);
+                    emit_immediate_32(assembler, 23, value);
+                    emit_immediate_32(assembler, 24, carry);
                 }
             },
             (false, ShiftBy::Immediate) => {
@@ -71,19 +58,11 @@ impl Compile for DataProcessing {
                     LSL => match shift_amount {
                         0 => {
                             if needs_carry {
-                                dynasm! { assembler
-                                    ; .arch aarch64
-                                    ; mov x0, x19
-                                }
-                                emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-                                dynasm! { assembler
-                                    ; .arch aarch64
-                                    ; mov W(carry_arg_register), w0
-                                }
+                                emit_cpsr_carry::<I>(assembler, 24);
                             }
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; mov W(computed_value_arg_register), w21
+                                ; mov w23, w21
                             }
                         }
                         _ => {
@@ -93,13 +72,13 @@ impl Compile for DataProcessing {
                                 {
                                     dynasm! { assembler
                                         ; .arch aarch64
-                                        ; ubfx W(carry_arg_register), w21, #lsb, #1
+                                        ; ubfx w24, w21, #lsb, #1
                                     }
                                 }
                             }
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; lsl W(computed_value_arg_register), w21, #shift_amount
+                                ; lsl w23, w21, #shift_amount
                             }
                         }
                     },
@@ -108,10 +87,10 @@ impl Compile for DataProcessing {
                             if needs_carry {
                                 dynasm! { assembler
                                     ; .arch aarch64
-                                    ; ubfx W(carry_arg_register), w21, #31, #1
+                                    ; ubfx w24, w21, #31, #1
                                 }
                             }
-                            emit_immediate_32(assembler, computed_value_arg_register, 0);
+                            emit_immediate_32(assembler, 23, 0);
                         }
                         _ => {
                             if needs_carry {
@@ -120,13 +99,13 @@ impl Compile for DataProcessing {
                                 {
                                     dynasm! { assembler
                                         ; .arch aarch64
-                                        ; ubfx W(carry_arg_register), w21, #lsb, #1
+                                        ; ubfx w24, w21, #lsb, #1
                                     }
                                 }
                             }
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; lsr W(computed_value_arg_register), w21, #shift_amount
+                                ; lsr w23, w21, #shift_amount
                             }
                         }
                     },
@@ -135,12 +114,12 @@ impl Compile for DataProcessing {
                             if needs_carry {
                                 dynasm! { assembler
                                     ; .arch aarch64
-                                    ; ubfx W(carry_arg_register), w21, #31, #1
+                                    ; ubfx w24, w21, #31, #1
                                 }
                             }
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; asr W(computed_value_arg_register), w21, #31
+                                ; asr w23, w21, #31
                             }
                         }
                         _ => {
@@ -150,44 +129,40 @@ impl Compile for DataProcessing {
                                 {
                                     dynasm! { assembler
                                         ; .arch aarch64
-                                        ; ubfx W(carry_arg_register), w21, #lsb, #1
+                                        ; ubfx w24, w21, #lsb, #1
                                     }
                                 }
                             }
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; asr W(computed_value_arg_register), w21, #shift_amount
+                                ; asr w23, w21, #shift_amount
                             }
                         }
                     },
                     ROR => match shift_amount {
                         0 => {
                             // RRX: operand2 = (rm >> 1) | (cpsr_carry << 31), carry = rm & 1
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; mov x0, x19
-                            }
-                            emit_call(assembler, guest::cpsr_carry::<I> as *const ());
+                            emit_cpsr_carry::<I>(assembler, 1);
                             if needs_carry {
                                 dynasm! { assembler
                                     ; .arch aarch64
-                                    ; ubfx W(carry_arg_register), w21, #0, #1
+                                    ; ubfx w24, w21, #0, #1
                                 }
                             }
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; extr W(computed_value_arg_register), w0, w21, #1
+                                ; extr w23, w1, w21, #1
                             }
                         }
                         _ => {
                             dynasm! { assembler
                                 ; .arch aarch64
-                                ; ror W(computed_value_arg_register), w21, #shift_amount
+                                ; ror w23, w21, #shift_amount
                             }
                             if needs_carry {
                                 dynasm! { assembler
                                     ; .arch aarch64
-                                    ; lsr W(carry_arg_register), W(computed_value_arg_register), #31
+                                    ; lsr w24, w23, #31
                                 }
                             }
                         }
@@ -206,87 +181,119 @@ impl Compile for DataProcessing {
                 }
                 emit_call(assembler, guest::idle_cycle::<I> as *const ());
                 emit_register::<I>(assembler, rs, 22);
-
-                match needs_carry {
-                    true => {
-                        dynasm! { assembler
-                            ; .arch aarch64
-                            ; mov x0, x19
-                        }
-                        emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-                        dynasm! { assembler
-                            ; .arch aarch64
-                            ; mov x2, x0
-                        }
-                    }
-                    false => dynasm! { assembler
-                        ; .arch aarch64
-                        ; mov w2, #0
-                    },
+                if rm as usize == PC {
+                    dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
                 }
+
                 dynasm! { assembler
                     ; .arch aarch64
                     ; and w1, w22, #0xff
-                }
-
-                match rm as usize == PC {
-                    true => dynasm! { assembler ; .arch aarch64 ; add w0, w21, #4 },
-                    false => dynasm! { assembler ; .arch aarch64 ; mov w0, w21 },
-                }
-
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov w3, #0
+                    ; mov w3, #63
+                    ; cmp w1, #63
+                    ; csel w3, w1, w3, ls
                 }
                 match shift_type {
-                    LSL => emit_call(assembler, guest::lsl as *const ()),
-                    LSR => emit_call(assembler, guest::lsr as *const ()),
-                    ASR => emit_call(assembler, guest::asr as *const ()),
-                    ROR => emit_call(assembler, guest::ror as *const ()),
+                    LSL => dynasm! { assembler
+                        ; .arch aarch64
+                        ; lslv x4, x21, x3
+                        ; mov w23, w4
+                        ; ubfx x5, x4, #32, #1
+                    },
+                    LSR => dynasm! { assembler
+                        ; .arch aarch64
+                        ; lsl x4, x21, #1
+                        ; lsrv x4, x4, x3
+                        ; ubfx x23, x4, #1, #32
+                        ; and w5, w4, #1
+                    },
+                    ASR => dynasm! { assembler
+                        ; .arch aarch64
+                        ; sxtw x4, w21
+                        ; lsl x4, x4, #1
+                        ; asrv x4, x4, x3
+                        ; ubfx x23, x4, #1, #32
+                        ; and w5, w4, #1
+                    },
+                    ROR => dynasm! { assembler
+                        ; .arch aarch64
+                        ; rorv w23, w21, w1
+                        ; lsr w5, w23, #31
+                    },
                 }
 
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov W(computed_value_arg_register), w0
-                }
                 if needs_carry {
+                    emit_cpsr_carry::<I>(assembler, 2);
                     dynasm! { assembler
                         ; .arch aarch64
-                        ; lsr X(carry_arg_register), x0, #32
+                        ; cmp w1, #0
+                        ; csel w24, w2, w5, eq
                     }
                 }
             }
         }
 
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-            ; mov w1, #set_flags as u32
-        }
-        if !no_operand1 {
+        if matches!(opcode, ADC | SBC | RSC) {
             dynasm! { assembler
                 ; .arch aarch64
-                ; mov W(operand1_arg_register), w20
+                ; ldr w1, [x19, #cpsr_offset]
+                ; and w1, w1, #0xF000_0000
+                ; msr NZCV, x1
             }
         }
 
         match opcode {
-            AND => emit_call(assembler, guest::and::<I> as *const ()),
-            EOR => emit_call(assembler, guest::eor::<I> as *const ()),
-            SUB => emit_call(assembler, guest::sub::<I> as *const ()),
-            RSB => emit_call(assembler, guest::rsb::<I> as *const ()),
-            ADD => emit_call(assembler, guest::add::<I> as *const ()),
-            ADC => emit_call(assembler, guest::adc::<I> as *const ()),
-            SBC => emit_call(assembler, guest::sbc::<I> as *const ()),
-            RSC => emit_call(assembler, guest::rsc::<I> as *const ()),
-            TST => emit_call(assembler, guest::tst::<I> as *const ()),
-            TEQ => emit_call(assembler, guest::teq::<I> as *const ()),
-            CMP => emit_call(assembler, guest::cmp::<I> as *const ()),
-            CMN => emit_call(assembler, guest::cmn::<I> as *const ()),
-            ORR => emit_call(assembler, guest::orr::<I> as *const ()),
-            MOV => emit_call(assembler, guest::mov::<I> as *const ()),
-            BIC => emit_call(assembler, guest::bic::<I> as *const ()),
-            MVN => emit_call(assembler, guest::mvn::<I> as *const ()),
+            ADD | CMN => match set_flags {
+                true => dynasm!(assembler ; .arch aarch64 ; adds w0, w20, w23),
+                false => dynasm!(assembler ; .arch aarch64 ; add w0, w20, w23),
+            },
+            SUB | CMP => match set_flags {
+                true => dynasm!(assembler ; .arch aarch64 ; subs w0, w20, w23),
+                false => dynasm!(assembler ; .arch aarch64 ; sub w0, w20, w23),
+            },
+            RSB => match set_flags {
+                true => dynasm!(assembler ; .arch aarch64 ; subs w0, w23, w20),
+                false => dynasm!(assembler ; .arch aarch64 ; sub w0, w23, w20),
+            },
+            ADC => match set_flags {
+                true => dynasm!(assembler ; .arch aarch64 ; adcs w0, w20, w23),
+                false => dynasm!(assembler ; .arch aarch64 ; adc w0, w20, w23),
+            },
+            SBC => match set_flags {
+                true => dynasm!(assembler ; .arch aarch64 ; sbcs w0, w20, w23),
+                false => dynasm!(assembler ; .arch aarch64 ; sbc w0, w20, w23),
+            },
+            RSC => match set_flags {
+                true => dynasm!(assembler ; .arch aarch64 ; sbcs w0, w23, w20),
+                false => dynasm!(assembler ; .arch aarch64 ; sbc w0, w23, w20),
+            },
+            AND | TST => dynasm!(assembler ; .arch aarch64 ; and w0, w20, w23),
+            EOR | TEQ => dynasm!(assembler ; .arch aarch64 ; eor w0, w20, w23),
+            ORR => dynasm!(assembler ; .arch aarch64 ; orr w0, w20, w23),
+            BIC => dynasm!(assembler ; .arch aarch64 ; bic w0, w20, w23),
+            MOV => dynasm!(assembler ; .arch aarch64 ; mov w0, w23),
+            MVN => dynasm!(assembler ; .arch aarch64 ; mvn w0, w23),
+        }
+
+        if set_flags {
+            match opcode {
+                ADD | SUB | RSB | CMP | CMN | ADC | SBC | RSC => dynasm! { assembler
+                    ; .arch aarch64
+                    ; mrs x1, NZCV
+                    ; lsr w1, w1, #24
+                    ; strb w1, [x19, #cpsr_offset + 3]
+                },
+                AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN => dynasm! { assembler
+                    ; .arch aarch64
+                    ; tst w0, w0
+                    ; mrs x1, NZCV
+                    ; lsr w1, w1, #24
+                    ; ldrb w2, [x19, #cpsr_offset + 3]
+                    ; and w2, w2, #0x10
+                    ; orr w1, w1, w2
+                    ; orr w1, w1, w24, lsl #5
+                    ; strb w1, [x19, #cpsr_offset + 3]
+                },
+            }
         }
 
         dynasm! { assembler

@@ -52,7 +52,7 @@ pub fn adc<I: MemoryInterface>(cpu: &mut Arm7tdmiCpu<I>, set_flags: bool, operan
     let result = operand1 as u64 + operand2 as u64 + cpu.cpsr().carry() as u64;
     if set_flags {
         cpu.cpsr_mut().set_negative((result >> 31) & 0b1 != 0);
-        cpu.cpsr_mut().set_zero(result == 0);
+        cpu.cpsr_mut().set_zero(result as u32 == 0);
         cpu.cpsr_mut().set_carry(result >> 32 != 0);
         cpu.cpsr_mut()
             .set_overflow((!(operand1 ^ operand2) & (operand1 ^ result as u32)) >> 31 != 0);

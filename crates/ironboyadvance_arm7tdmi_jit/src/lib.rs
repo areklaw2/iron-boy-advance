@@ -279,6 +279,16 @@ fn emit_set_register<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Reloca
     }
 }
 
+#[allow(clippy::useless_conversion)]
+fn emit_cpsr_carry<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>, destination: u8) {
+    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ldr W(destination), [x19, #cpsr_offset]
+        ; ubfx W(destination), W(destination), #29, #1
+    }
+}
+
 fn emit_is_condition<I: MemoryInterface>(
     assembler: &mut Assembler<Aarch64Relocation>,
     condition: Condition,
