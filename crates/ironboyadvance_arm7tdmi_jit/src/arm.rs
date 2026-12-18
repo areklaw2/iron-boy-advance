@@ -1,6 +1,7 @@
 use crate::{
     Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface, MAX_BLOCK_INSTRUCTIONS,
-    OVERWRITE_PENDING_BIT, emit_action, emit_call, emit_epilogue, emit_immediate_32, emit_prologue, guest,
+    OVERWRITE_PENDING_BIT, emit_action, emit_call, emit_epilogue, emit_immediate_32, emit_is_condition, emit_prologue,
+    guest,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -32,18 +33,9 @@ impl Compile for ArmInstruction {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         let condition = self.cond();
 
+        let condition_skipped = assembler.new_dynamic_label();
         if condition != Condition::AL {
-            let condition = condition as u32;
-            dynasm! { assembler
-                ; .arch aarch64
-                ; mov x0, x19
-                ; mov w1, #condition
-            }
-            emit_call(assembler, guest::is_condition_met::<I> as *const ());
-            dynasm! { assembler
-                ; .arch aarch64
-                ; tbz w0, #0, >condition_skipped
-            }
+            emit_is_condition::<I>(assembler, ((condition as u32) ^ 1).into(), condition_skipped);
         }
 
         match self {
@@ -68,7 +60,7 @@ impl Compile for ArmInstruction {
             dynasm! { assembler
                 ; .arch aarch64
                 ; b >condition_done
-                ; condition_skipped:
+                ; => condition_skipped
             }
             emit_action(
                 assembler,

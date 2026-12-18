@@ -1,10 +1,5 @@
 use ironboyadvance_arm7tdmi::{CpuMode, CpuState, cpu::Arm7tdmiCpu, memory::MemoryInterface, psr::ProgramStatusRegister};
 
-pub unsafe extern "C" fn is_condition_met<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>, condition: u32) -> u32 {
-    let cpu = unsafe { &*cpu };
-    cpu.is_condition_met(condition.into()) as u32
-}
-
 pub unsafe extern "C" fn spsr<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) -> u32 {
     let cpu = unsafe { &*cpu };
     cpu.spsr().into_bits()

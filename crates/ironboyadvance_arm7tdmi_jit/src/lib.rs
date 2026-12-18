@@ -278,3 +278,38 @@ fn emit_set_register<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Reloca
         ; str W(source), [x19, #offset]
     }
 }
+
+fn emit_is_condition<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    condition: Condition,
+    label: DynamicLabel,
+) {
+    use Condition::*;
+    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ldr w1, [x19, #cpsr_offset]
+        ; and w1, w1, #0xF000_0000
+        ; msr #NZCV, x1
+    }
+
+    match condition {
+        EQ => dynasm!(assembler ; .arch aarch64 ; b.eq => label),
+        NE => dynasm!(assembler ; .arch aarch64 ; b.ne => label),
+        CS => dynasm!(assembler ; .arch aarch64 ; b.cs => label),
+        CC => dynasm!(assembler ; .arch aarch64 ; b.cc => label),
+        MI => dynasm!(assembler ; .arch aarch64 ; b.mi => label),
+        PL => dynasm!(assembler ; .arch aarch64 ; b.pl => label),
+        VS => dynasm!(assembler ; .arch aarch64 ; b.vs => label),
+        VC => dynasm!(assembler ; .arch aarch64 ; b.vc => label),
+        HI => dynasm!(assembler ; .arch aarch64 ; b.hi => label),
+        LS => dynasm!(assembler ; .arch aarch64 ; b.ls => label),
+        GE => dynasm!(assembler ; .arch aarch64 ; b.ge => label),
+        LT => dynasm!(assembler ; .arch aarch64 ; b.lt => label),
+        GT => dynasm!(assembler ; .arch aarch64 ; b.gt => label),
+        LE => dynasm!(assembler ; .arch aarch64 ; b.le => label),
+        AL => dynasm!(assembler ; .arch aarch64 ; b => label),
+        NV => {}
+    }
+}
