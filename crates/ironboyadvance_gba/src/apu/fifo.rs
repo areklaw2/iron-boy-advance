@@ -33,7 +33,7 @@ impl FifoChannel {
         }
     }
 
-    pub fn step(&mut self) -> bool {
+    pub fn step_and_check_refill_needed(&mut self) -> bool {
         if let Some(sample) = self.queue.pop_front() {
             self.current_sample = sample;
         }
@@ -63,9 +63,9 @@ mod tests {
         let mut fifo = FifoChannel::new();
         push(&mut fifo, 10);
         push(&mut fifo, 20);
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), 10);
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), 20);
     }
 
@@ -73,10 +73,10 @@ mod tests {
     fn holds_last_sample_when_empty() {
         let mut fifo = FifoChannel::new();
         push(&mut fifo, 42);
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), 42);
         // Empty now; another step holds the last latched value.
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), 42);
     }
 
@@ -84,7 +84,7 @@ mod tests {
     fn signed_samples_round_trip() {
         let mut fifo = FifoChannel::new();
         push(&mut fifo, 0x80); // -128
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), -128);
     }
 
@@ -96,7 +96,7 @@ mod tests {
         }
         // Popping stays quiet until the queue crosses the half-empty threshold.
         for remaining in (0..FIFO_CAPACITY).rev() {
-            assert_eq!(fifo.step(), remaining <= FIFO_REFILL_THRESHOLD);
+            assert_eq!(fifo.step_and_check_refill_needed(), remaining <= FIFO_REFILL_THRESHOLD);
         }
     }
 
@@ -108,7 +108,7 @@ mod tests {
         }
         push(&mut fifo, 99); // dropped
         // Head is still the original first sample, not the dropped write.
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), 0);
     }
 
@@ -116,11 +116,11 @@ mod tests {
     fn reset_clears_queue_and_output() {
         let mut fifo = FifoChannel::new();
         push(&mut fifo, 50);
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         fifo.reset();
         assert_eq!(fifo.output(), 0);
         // Nothing queued: step holds the reset value.
-        fifo.step();
+        fifo.step_and_check_refill_needed();
         assert_eq!(fifo.output(), 0);
     }
 }

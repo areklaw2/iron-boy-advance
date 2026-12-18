@@ -274,12 +274,12 @@ impl Apu {
     }
 
     fn handle_fifo_step(&mut self, timer_id: usize) {
-        if self.dma_sound_control.dma_a_active(timer_id) && self.fifo_a.step() {
+        if self.dma_sound_control.dma_a_active(timer_id) && self.fifo_a.step_and_check_refill_needed() {
             self.scheduler
                 .borrow_mut()
                 .schedule((GbaEvent::Dma(DmaEvent::Request(RequestType::FifoA)), 0));
         }
-        if self.dma_sound_control.dma_b_active(timer_id) && self.fifo_b.step() {
+        if self.dma_sound_control.dma_b_active(timer_id) && self.fifo_b.step_and_check_refill_needed() {
             self.scheduler
                 .borrow_mut()
                 .schedule((GbaEvent::Dma(DmaEvent::Request(RequestType::FifoB)), 0));
