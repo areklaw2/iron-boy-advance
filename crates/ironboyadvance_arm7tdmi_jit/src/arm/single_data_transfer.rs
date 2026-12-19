@@ -1,18 +1,17 @@
-use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{
-    CpuAction, arm::SingleDataTransfer, barrel_shifter::ShiftType, cpu::PC, memory::MemoryInterface,
-};
+use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
+use ironboyadvance_arm7tdmi::{CpuAction, arm::SingleDataTransfer, cpu::PC, memory::MemoryInterface};
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
+use crate::{
+    Compile, emit_action, emit_call, emit_immediate_32, emit_immediate_shift, emit_register, emit_set_register, guest,
+};
 
 impl Compile for SingleDataTransfer {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         let rd = self.rd() as u32;
         let rn = self.rn() as u32;
         let rm = self.rm() as u32;
-        let shift_amount = self.shift_amount();
         let pre_index = self.pre_index();
         let load = self.load();
         let byte = self.byte();
@@ -24,29 +23,7 @@ impl Compile for SingleDataTransfer {
             true => emit_immediate_32(assembler, 21, self.immediate()),
             false => {
                 emit_register::<I>(assembler, rm, 21);
-
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov x0, x19
-                }
-                emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov w2, w0
-                    ; mov w1, #shift_amount
-                    ; mov w0, w21
-                    ; mov w3, #1
-                }
-                match self.shift_type() {
-                    ShiftType::LSL => emit_call(assembler, guest::lsl as *const ()),
-                    ShiftType::LSR => emit_call(assembler, guest::lsr as *const ()),
-                    ShiftType::ASR => emit_call(assembler, guest::asr as *const ()),
-                    ShiftType::ROR => emit_call(assembler, guest::ror as *const ()),
-                }
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov w21, w0
-                }
+                emit_immediate_shift::<I>(assembler, self.shift_type(), 21, self.shift_amount(), 21, false);
             }
         }
 

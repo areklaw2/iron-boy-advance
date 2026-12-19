@@ -1,5 +1,5 @@
-use dynasmrt::{Assembler, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{CpuAction, arm::PsrTransfer, memory::MemoryInterface};
+use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
+use ironboyadvance_arm7tdmi::{CpuAction, arm::PsrTransfer, cpu::Arm7tdmiCpu, memory::MemoryInterface};
 
 use ironboyadvance_common::memory::AccessPattern;
 
@@ -13,17 +13,17 @@ impl Compile for PsrTransfer {
         let mask = self.psr_mask();
         let rotate = self.rotate() * 2;
         let immediate = self.immediate();
+        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
 
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-        }
         match self.is_mrs() {
             true => {
                 match is_spsr {
-                    false => emit_call(assembler, guest::cpsr::<I> as *const ()),
-                    true => emit_call(assembler, guest::spsr::<I> as *const ()),
-                };
+                    false => dynasm!(assembler ; .arch aarch64 ; ldr w0, [x19, #cpsr_offset]),
+                    true => {
+                        dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
+                        emit_call(assembler, guest::spsr::<I> as *const ());
+                    }
+                }
                 emit_set_register::<I>(assembler, rd, 0);
             }
             false => {
@@ -59,37 +59,14 @@ impl Compile for PsrTransfer {
                         dynasm! { assembler
                             ; .arch aarch64
                             ; cmp w0, #16 // User Mode
-                            ; b.eq > user
-                            ; mov x0, x19
-                        }
-                        emit_call(assembler, guest::cpsr::<I> as *const ());
-                        dynasm! { assembler
-                            ; .arch aarch64
+                            ; csel w21, w22, w21, eq
+                            ; ldr w0, [x19, #cpsr_offset]
                             ; bic w0, w0, w21
                             ; and w1, w20, w21
                             ; orr w1, w0, w1
                             ; mov x0, x19
                         }
                         emit_call(assembler, guest::set_cpsr::<I> as *const ());
-                        dynasm! { assembler
-                            ; .arch aarch64
-                            ; b > done
-                            ; user:
-                            ; mov x0, x19
-                        }
-                        emit_call(assembler, guest::cpsr::<I> as *const ());
-                        dynasm! { assembler
-                            ; .arch aarch64
-                            ; bic w0, w0, w22
-                            ; and w1, w20, w22
-                            ; orr w1, w0, w1
-                            ; mov x0, x19
-                        }
-                        emit_call(assembler, guest::set_cpsr::<I> as *const ());
-                        dynasm! { assembler
-                           ; .arch aarch64
-                           ; done:
-                        }
                     }
                     true => {
                         emit_immediate_32(assembler, 21, mask);

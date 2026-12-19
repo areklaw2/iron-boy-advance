@@ -10,16 +10,6 @@ pub unsafe extern "C" fn set_spsr<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>, 
     cpu.set_spsr(ProgramStatusRegister::from_bits_with_defaults(value));
 }
 
-pub unsafe extern "C" fn cpsr<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) -> u32 {
-    let cpu = unsafe { &*cpu };
-    cpu.cpsr().into_bits()
-}
-
-pub unsafe extern "C" fn cpsr_carry<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) -> u32 {
-    let cpu = unsafe { &*cpu };
-    cpu.cpsr().carry() as u32
-}
-
 pub unsafe extern "C" fn cpsr_mode<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) -> u32 {
     let cpu = unsafe { &*cpu };
     cpu.cpsr().mode() as u32
