@@ -3,14 +3,15 @@ use ironboyadvance_arm7tdmi::{
     CpuAction, DataProcessingOpcode,
     arm::DataProcessing,
     barrel_shifter::{ShiftBy, ShiftType},
-    cpu::{Arm7tdmiCpu, PC},
+    cpu::PC,
     memory::MemoryInterface,
 };
 
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    Compile, NZCV, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_register, emit_set_register, guest,
+    Compile, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_load_flags, emit_register,
+    emit_register_shift, emit_set_register, emit_store_flags_nzc, emit_store_flags_nzcv, guest,
 };
 
 impl Compile for DataProcessing {
@@ -31,7 +32,6 @@ impl Compile for DataProcessing {
         let set_flags = self.sets_flags();
 
         let needs_carry = set_flags && matches!(opcode, AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN);
-        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
 
         emit_register::<I>(assembler, rn, 20);
 
@@ -170,7 +170,6 @@ impl Compile for DataProcessing {
                 }
             }
             (false, ShiftBy::Register) => {
-                use ShiftType::*;
                 if rn as usize == PC {
                     dynasm! { assembler ; .arch aarch64 ; add w20, w20, #4 }
                 }
@@ -185,60 +184,12 @@ impl Compile for DataProcessing {
                     dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
                 }
 
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; and w1, w22, #0xff
-                    ; mov w3, #63
-                    ; cmp w1, #63
-                    ; csel w3, w1, w3, ls
-                }
-                match shift_type {
-                    LSL => dynasm! { assembler
-                        ; .arch aarch64
-                        ; lslv x4, x21, x3
-                        ; mov w23, w4
-                        ; ubfx x5, x4, #32, #1
-                    },
-                    LSR => dynasm! { assembler
-                        ; .arch aarch64
-                        ; lsl x4, x21, #1
-                        ; lsrv x4, x4, x3
-                        ; ubfx x23, x4, #1, #32
-                        ; and w5, w4, #1
-                    },
-                    ASR => dynasm! { assembler
-                        ; .arch aarch64
-                        ; sxtw x4, w21
-                        ; lsl x4, x4, #1
-                        ; asrv x4, x4, x3
-                        ; ubfx x23, x4, #1, #32
-                        ; and w5, w4, #1
-                    },
-                    ROR => dynasm! { assembler
-                        ; .arch aarch64
-                        ; rorv w23, w21, w1
-                        ; lsr w5, w23, #31
-                    },
-                }
-
-                if needs_carry {
-                    emit_cpsr_carry::<I>(assembler, 2);
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; cmp w1, #0
-                        ; csel w24, w2, w5, eq
-                    }
-                }
+                emit_register_shift::<I>(assembler, shift_type, 21, 22, 23, needs_carry);
             }
         }
 
         if matches!(opcode, ADC | SBC | RSC) {
-            dynasm! { assembler
-                ; .arch aarch64
-                ; ldr w1, [x19, #cpsr_offset]
-                ; and w1, w1, #0xF000_0000
-                ; msr NZCV, x1
-            }
+            emit_load_flags::<I>(assembler);
         }
 
         match opcode {
@@ -276,23 +227,11 @@ impl Compile for DataProcessing {
 
         if set_flags {
             match opcode {
-                ADD | SUB | RSB | CMP | CMN | ADC | SBC | RSC => dynasm! { assembler
-                    ; .arch aarch64
-                    ; mrs x1, NZCV
-                    ; lsr w1, w1, #24
-                    ; strb w1, [x19, #cpsr_offset + 3]
-                },
-                AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN => dynasm! { assembler
-                    ; .arch aarch64
-                    ; tst w0, w0
-                    ; mrs x1, NZCV
-                    ; lsr w1, w1, #24
-                    ; ldrb w2, [x19, #cpsr_offset + 3]
-                    ; and w2, w2, #0x10
-                    ; orr w1, w1, w2
-                    ; orr w1, w1, w24, lsl #5
-                    ; strb w1, [x19, #cpsr_offset + 3]
-                },
+                ADD | SUB | RSB | CMP | CMN | ADC | SBC | RSC => emit_store_flags_nzcv::<I>(assembler),
+                AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN => {
+                    dynasm!(assembler ; .arch aarch64 ; tst w0, w0);
+                    emit_store_flags_nzc::<I>(assembler);
+                }
             }
         }
 

@@ -2,7 +2,7 @@ use dynasmrt::{
     Assembler, AssemblyOffset, DynamicLabel, DynasmApi, DynasmLabelApi, Executor, aarch64::Aarch64Relocation, dynasm,
 };
 use ironboyadvance_arm7tdmi::{
-    Condition, CpuAction, CpuState, ExecutionStrategy, cpu::Arm7tdmiCpu, memory::MemoryInterface,
+    Condition, CpuAction, CpuState, ExecutionStrategy, barrel_shifter::ShiftType, cpu::Arm7tdmiCpu, memory::MemoryInterface,
 };
 use rustc_hash::FxHashMap;
 use thiserror::Error;
@@ -289,20 +289,116 @@ fn emit_cpsr_carry<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocati
     }
 }
 
-fn emit_is_condition<I: MemoryInterface>(
-    assembler: &mut Assembler<Aarch64Relocation>,
-    condition: Condition,
-    label: DynamicLabel,
-) {
-    use Condition::*;
+fn emit_load_flags<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
     let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
-
     dynasm! { assembler
         ; .arch aarch64
         ; ldr w1, [x19, #cpsr_offset]
         ; and w1, w1, #0xF000_0000
         ; msr #NZCV, x1
     }
+}
+
+fn emit_store_flags_nzcv<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
+    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mrs x1, #NZCV
+        ; lsr w1, w1, #24
+        ; strb w1, [x19, #cpsr_offset + 3]
+    }
+}
+
+fn emit_store_flags_nzc<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
+    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mrs x1, #NZCV
+        ; lsr w1, w1, #24
+        ; ldrb w2, [x19, #cpsr_offset + 3]
+        ; and w2, w2, #0x10
+        ; orr w1, w1, w2
+        ; orr w1, w1, w24, lsl #5
+        ; strb w1, [x19, #cpsr_offset + 3]
+    }
+}
+
+fn emit_store_flags_nz<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
+    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mrs x1, #NZCV
+        ; lsr w1, w1, #24
+        ; ldrb w2, [x19, #cpsr_offset + 3]
+        ; and w2, w2, #0x30
+        ; orr w1, w1, w2
+        ; strb w1, [x19, #cpsr_offset + 3]
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+fn emit_register_shift<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    shift_type: ShiftType,
+    value: u8,
+    amount: u8,
+    destination: u8,
+    needs_carry: bool,
+) {
+    use ShiftType::*;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; and w1, W(amount), #0xff
+        ; mov w3, #63
+        ; cmp w1, #63
+        ; csel w3, w1, w3, ls
+    }
+    match shift_type {
+        LSL => dynasm! { assembler
+            ; .arch aarch64
+            ; lslv x4, X(value), x3
+            ; mov W(destination), w4
+            ; ubfx x5, x4, #32, #1
+        },
+        LSR => dynasm! { assembler
+            ; .arch aarch64
+            ; lsl x4, X(value), #1
+            ; lsrv x4, x4, x3
+            ; ubfx X(destination), x4, #1, #32
+            ; and w5, w4, #1
+        },
+        ASR => dynasm! { assembler
+            ; .arch aarch64
+            ; sxtw x4, W(value)
+            ; lsl x4, x4, #1
+            ; asrv x4, x4, x3
+            ; ubfx X(destination), x4, #1, #32
+            ; and w5, w4, #1
+        },
+        ROR => dynasm! { assembler
+            ; .arch aarch64
+            ; rorv W(destination), W(value), w1
+            ; lsr w5, W(destination), #31
+        },
+    }
+
+    if needs_carry {
+        emit_cpsr_carry::<I>(assembler, 2);
+        dynasm! { assembler
+            ; .arch aarch64
+            ; cmp w1, #0
+            ; csel w24, w2, w5, eq
+        }
+    }
+}
+
+fn emit_is_condition<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    condition: Condition,
+    label: DynamicLabel,
+) {
+    use Condition::*;
+    emit_load_flags::<I>(assembler);
 
     match condition {
         EQ => dynasm!(assembler ; .arch aarch64 ; b.eq => label),
