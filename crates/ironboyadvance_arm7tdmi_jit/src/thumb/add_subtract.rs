@@ -2,7 +2,7 @@ use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, memory::MemoryInterface, thumb::AddSubtract};
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
+use crate::{Compile, emit_action, emit_immediate_32, emit_register, emit_set_register, emit_store_flags_nzcv};
 
 impl Compile for AddSubtract {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -17,17 +17,11 @@ impl Compile for AddSubtract {
             false => emit_register::<I>(assembler, rn, 21),
         }
 
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-            ; mov w1, #1
-            ; mov w2, w20
-            ; mov w3, w21
-        }
         match self.opcode() {
-            true => emit_call(assembler, guest::sub::<I> as *const ()),
-            false => emit_call(assembler, guest::add::<I> as *const ()),
+            true => dynasm!(assembler ; .arch aarch64 ; subs w0, w20, w21),
+            false => dynasm!(assembler ; .arch aarch64 ; adds w0, w20, w21),
         }
+        emit_store_flags_nzcv::<I>(assembler);
         emit_set_register::<I>(assembler, rd, 0);
         emit_action(
             assembler,
