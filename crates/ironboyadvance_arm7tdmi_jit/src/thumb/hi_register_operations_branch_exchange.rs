@@ -4,12 +4,14 @@ use ironboyadvance_arm7tdmi::{
 };
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{
+    Compile, emit_action, emit_call, emit_register, emit_set_register, emit_set_state, emit_store_flags_nzcv, guest,
+};
 
 impl Compile for HiRegisterOperationsBranchExchange {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         use HiRegOpsBxOpcode::*;
-        let mut action = CpuAction::Advance(AccessPattern::Instruction | AccessPattern::Sequential);
+        let opcode: HiRegOpsBxOpcode = self.opcode().into();
 
         let destination = match self.h1() {
             true => self.hd() as u32 + 8,
@@ -29,96 +31,31 @@ impl Compile for HiRegisterOperationsBranchExchange {
             }
         }
 
-        match self.opcode().into() {
+        match opcode {
+            ADD => dynasm!(assembler ; .arch aarch64 ; add w21, w20, w21),
             CMP => {
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov x0, x19
-                    ; mov w1, #1
-                    ; mov w2, w20
-                    ; mov w3, w21
-                }
-                emit_call(assembler, guest::cmp::<I> as *const ());
+                dynasm!(assembler ; .arch aarch64 ; cmp w20, w21);
+                emit_store_flags_nzcv::<I>(assembler);
             }
-            ADD => {
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov x0, x19
-                    ; mov w1, #0
-                    ; mov w2, w20
-                    ; mov w3, w21
-                }
-                emit_call(assembler, guest::add::<I> as *const ());
-                emit_set_register::<I>(assembler, destination, 0);
-                if destination as usize == PC {
-                    emit_register::<I>(assembler, PC as u32, 20);
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; and w20, w20, #0xfffffffe
-                    }
-                    emit_set_register::<I>(assembler, PC as u32, 20);
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; mov x0, x19
-                    }
-                    emit_call(assembler, guest::pipeline_flush::<I> as *const ());
+            MOV => {}
+            BX => emit_set_state::<I>(assembler, 21),
+        }
 
-                    action = CpuAction::PipelineFlush;
-                }
-            }
-            MOV => {
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov x0, x19
-                }
-                emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov w3, w0
-                    ; mov x0, x19
-                    ; mov w1, #0
-                    ; mov w2, w21
-                }
-                emit_call(assembler, guest::mov::<I> as *const ());
-                emit_set_register::<I>(assembler, destination, 0);
-                if destination as usize == PC {
-                    emit_register::<I>(assembler, PC as u32, 20);
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; and w20, w20, #0xfffffffe
-                    }
-                    emit_set_register::<I>(assembler, PC as u32, 20);
-                    dynasm! { assembler
-                        ; .arch aarch64
-                        ; mov x0, x19
-                    }
-                    emit_call(assembler, guest::pipeline_flush::<I> as *const ());
-
-                    action = CpuAction::PipelineFlush;
-                }
-            }
-            BX => {
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov x0, x19
-                    ; mov w1, w21
-                }
-                emit_call(assembler, guest::set_cpsr_state::<I> as *const ());
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; and w21, w21, #0xfffffffe
-                }
+        let advance = CpuAction::Advance(AccessPattern::Instruction | AccessPattern::Sequential);
+        match (opcode, destination as usize) {
+            (CMP, _) => emit_action(assembler, advance),
+            (BX, _) | (ADD | MOV, PC) => {
+                dynasm!(assembler ; .arch aarch64 ; and w21, w21, #0xfffffffe);
                 emit_set_register::<I>(assembler, PC as u32, 21);
-                dynasm! { assembler
-                    ; .arch aarch64
-                    ; mov x0, x19
-                }
+                dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
                 emit_call(assembler, guest::pipeline_flush::<I> as *const ());
-                action = CpuAction::PipelineFlush;
+                emit_action(assembler, CpuAction::PipelineFlush);
             }
-        };
-
-        emit_action(assembler, action);
+            (ADD | MOV, _) => {
+                emit_set_register::<I>(assembler, destination, 21);
+                emit_action(assembler, advance);
+            }
+        }
     }
 
     fn ends_block(&self) -> bool {

@@ -1,20 +1,14 @@
 use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, arm::BranchAndExchange, cpu::PC, memory::MemoryInterface};
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, emit_set_state, guest};
 
 impl Compile for BranchAndExchange {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         let rn = self.rn() as u32;
 
         emit_register::<I>(assembler, rn, 20);
-
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-            ; mov w1, w20
-        }
-        emit_call(assembler, guest::set_cpsr_state::<I> as *const ());
+        emit_set_state::<I>(assembler, 20);
 
         dynasm! { assembler
             ; .arch aarch64

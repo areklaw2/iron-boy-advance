@@ -337,6 +337,17 @@ fn emit_store_flags_nz<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relo
 }
 
 #[allow(clippy::useless_conversion)]
+fn emit_set_state<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>, target: u8) {
+    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ldr w1, [x19, #cpsr_offset]
+        ; bfi w1, W(target), #5, #1
+        ; str w1, [x19, #cpsr_offset]
+    }
+}
+
+#[allow(clippy::useless_conversion)]
 fn emit_immediate_shift<I: MemoryInterface>(
     assembler: &mut Assembler<Aarch64Relocation>,
     shift_type: ShiftType,
