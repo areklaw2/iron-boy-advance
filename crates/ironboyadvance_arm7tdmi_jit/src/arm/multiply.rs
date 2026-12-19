@@ -3,7 +3,7 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::Multiply, cpu::PC, memory::MemoryI
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, emit_store_flags_nz, guest};
 
 impl Compile for Multiply {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -45,18 +45,8 @@ impl Compile for Multiply {
         }
 
         if self.sets_flags() {
-            dynasm! { assembler
-                ; .arch aarch64
-                ; mov x0, x19
-                ; mov w1, w20
-            }
-            emit_call(assembler, guest::set_cpsr_negative::<I> as *const ());
-            dynasm! { assembler
-                ; .arch aarch64
-                ; mov x0, x19
-                ; mov w1, w20
-            }
-            emit_call(assembler, guest::set_cpsr_zero::<I> as *const ());
+            dynasm!(assembler ; .arch aarch64 ; tst w20, w20);
+            emit_store_flags_nz::<I>(assembler);
         }
 
         emit_set_register::<I>(assembler, rd, 20);

@@ -3,7 +3,7 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::MultiplyLong, cpu::PC, memory::Mem
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, emit_store_flags_nz, guest};
 
 impl Compile for MultiplyLong {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -66,18 +66,8 @@ impl Compile for MultiplyLong {
             ; lsr x21, x20, #32
         }
         if self.sets_flags() {
-            dynasm! { assembler
-                ; .arch aarch64
-                ; mov x0, x19
-                ; mov w1, w21
-            }
-            emit_call(assembler, guest::set_cpsr_negative::<I> as *const ());
-            dynasm! { assembler
-                ; .arch aarch64
-                ; orr w1, w20, w21
-                ; mov x0, x19
-            }
-            emit_call(assembler, guest::set_cpsr_zero::<I> as *const ());
+            dynasm!(assembler ; .arch aarch64 ; tst x20, x20);
+            emit_store_flags_nz::<I>(assembler);
         }
 
         emit_set_register::<I>(assembler, rd_lo, 20);
