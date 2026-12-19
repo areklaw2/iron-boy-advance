@@ -1,65 +1,21 @@
-use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
+use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, barrel_shifter::ShiftType, memory::MemoryInterface, thumb::MoveShiftedRegister};
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{Compile, emit_action, emit_immediate_shift, emit_register, emit_set_register, emit_store_flags_nzc};
 
 impl Compile for MoveShiftedRegister {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         let rd = self.rd() as u32;
         let rs = self.rs() as u32;
         let offset = self.offset() as u32;
+        let shift_type = ShiftType::from(self.opcode());
 
         emit_register::<I>(assembler, rs, 20);
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-        }
-        emit_call(assembler, guest::cpsr_carry::<I> as *const ());
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov w21, w0
-        }
-
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov w0, w20
-            ; mov w1, #offset
-            ; mov w2, w21
-            ; mov w3, #1
-        }
-        match ShiftType::from(self.opcode()) {
-            ShiftType::LSL => emit_call(assembler, guest::lsl as *const ()),
-            ShiftType::LSR => emit_call(assembler, guest::lsr as *const ()),
-            ShiftType::ASR => emit_call(assembler, guest::asr as *const ()),
-            ShiftType::ROR => unimplemented!(),
-        }
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov w20, w0
-            ; lsr x21, x0, #32
-        }
-
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-            ; mov w1, w20
-        }
-        emit_call(assembler, guest::set_cpsr_negative::<I> as *const ());
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-            ; mov w1, w20
-        }
-        emit_call(assembler, guest::set_cpsr_zero::<I> as *const ());
-        dynasm! { assembler
-            ; .arch aarch64
-            ; mov x0, x19
-            ; mov w1, w21
-        }
-        emit_call(assembler, guest::set_cpsr_carry::<I> as *const ());
-
-        emit_set_register::<I>(assembler, rd, 20);
+        emit_immediate_shift::<I>(assembler, shift_type, 20, offset, 21, true);
+        dynasm!(assembler ; .arch aarch64 ; tst w21, w21);
+        emit_store_flags_nzc::<I>(assembler);
+        emit_set_register::<I>(assembler, rd, 21);
 
         emit_action(
             assembler,

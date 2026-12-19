@@ -337,6 +337,42 @@ fn emit_store_flags_nz<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relo
 }
 
 #[allow(clippy::useless_conversion)]
+fn emit_immediate_shift<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    shift_type: ShiftType,
+    value: u8,
+    amount: u32,
+    destination: u8,
+    needs_carry: bool,
+) {
+    use ShiftType::*;
+    if needs_carry {
+        match (shift_type, amount) {
+            (LSL, 0) => emit_cpsr_carry::<I>(assembler, 24),
+            (LSL, _) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #32 - amount, #32 - amount),
+            (LSR | ASR, 0) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #31, #31),
+            (ROR, 0) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #0, #0),
+            (LSR | ASR | ROR, _) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #amount - 1, #amount - 1),
+        }
+    }
+
+    match (shift_type, amount) {
+        (LSL, 0) => dynasm!(assembler ; .arch aarch64 ; mov W(destination), W(value)),
+        (LSL, _) => dynasm!(assembler ; .arch aarch64 ; lsl W(destination), W(value), #amount),
+        (LSR, 0) => emit_immediate_32(assembler, destination, 0),
+        (LSR, _) => dynasm!(assembler ; .arch aarch64 ; lsr W(destination), W(value), #amount),
+        (ASR, 0) => dynasm!(assembler ; .arch aarch64 ; asr W(destination), W(value), #31),
+        (ASR, _) => dynasm!(assembler ; .arch aarch64 ; asr W(destination), W(value), #amount),
+        (ROR, 0) => {
+            // RRX: (value >> 1) | (cpsr_carry << 31)
+            emit_cpsr_carry::<I>(assembler, 1);
+            dynasm!(assembler ; .arch aarch64 ; extr W(destination), w1, W(value), #1);
+        }
+        (ROR, _) => dynasm!(assembler ; .arch aarch64 ; ror W(destination), W(value), #amount),
+    }
+}
+
+#[allow(clippy::useless_conversion)]
 fn emit_register_shift<I: MemoryInterface>(
     assembler: &mut Assembler<Aarch64Relocation>,
     shift_type: ShiftType,

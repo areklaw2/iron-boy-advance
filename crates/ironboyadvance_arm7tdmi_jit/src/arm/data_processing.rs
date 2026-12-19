@@ -1,21 +1,16 @@
-use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
+use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
-    CpuAction, DataProcessingOpcode,
-    arm::DataProcessing,
-    barrel_shifter::{ShiftBy, ShiftType},
-    cpu::PC,
-    memory::MemoryInterface,
+    CpuAction, DataProcessingOpcode, arm::DataProcessing, barrel_shifter::ShiftBy, cpu::PC, memory::MemoryInterface,
 };
 
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    Compile, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_load_flags, emit_register,
-    emit_register_shift, emit_set_register, emit_store_flags_nzc, emit_store_flags_nzcv, guest,
+    Compile, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_immediate_shift, emit_load_flags,
+    emit_register, emit_register_shift, emit_set_register, emit_store_flags_nzc, emit_store_flags_nzcv, guest,
 };
 
 impl Compile for DataProcessing {
-    #[allow(clippy::useless_conversion)]
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         use DataProcessingOpcode::*;
         let rn = self.rn() as u32;
@@ -52,122 +47,8 @@ impl Compile for DataProcessing {
                 }
             },
             (false, ShiftBy::Immediate) => {
-                use ShiftType::*;
                 emit_register::<I>(assembler, rm, 21);
-                match shift_type {
-                    LSL => match shift_amount {
-                        0 => {
-                            if needs_carry {
-                                emit_cpsr_carry::<I>(assembler, 24);
-                            }
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; mov w23, w21
-                            }
-                        }
-                        _ => {
-                            if needs_carry {
-                                let lsb = 32 - shift_amount;
-                                #[allow(clippy::eq_op, clippy::absurd_extreme_comparisons)]
-                                {
-                                    dynasm! { assembler
-                                        ; .arch aarch64
-                                        ; ubfx w24, w21, #lsb, #1
-                                    }
-                                }
-                            }
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; lsl w23, w21, #shift_amount
-                            }
-                        }
-                    },
-                    LSR => match shift_amount {
-                        0 => {
-                            if needs_carry {
-                                dynasm! { assembler
-                                    ; .arch aarch64
-                                    ; ubfx w24, w21, #31, #1
-                                }
-                            }
-                            emit_immediate_32(assembler, 23, 0);
-                        }
-                        _ => {
-                            if needs_carry {
-                                let lsb = shift_amount - 1;
-                                #[allow(clippy::eq_op, clippy::absurd_extreme_comparisons)]
-                                {
-                                    dynasm! { assembler
-                                        ; .arch aarch64
-                                        ; ubfx w24, w21, #lsb, #1
-                                    }
-                                }
-                            }
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; lsr w23, w21, #shift_amount
-                            }
-                        }
-                    },
-                    ASR => match shift_amount {
-                        0 => {
-                            if needs_carry {
-                                dynasm! { assembler
-                                    ; .arch aarch64
-                                    ; ubfx w24, w21, #31, #1
-                                }
-                            }
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; asr w23, w21, #31
-                            }
-                        }
-                        _ => {
-                            if needs_carry {
-                                let lsb = shift_amount - 1;
-                                #[allow(clippy::eq_op, clippy::absurd_extreme_comparisons)]
-                                {
-                                    dynasm! { assembler
-                                        ; .arch aarch64
-                                        ; ubfx w24, w21, #lsb, #1
-                                    }
-                                }
-                            }
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; asr w23, w21, #shift_amount
-                            }
-                        }
-                    },
-                    ROR => match shift_amount {
-                        0 => {
-                            // RRX: operand2 = (rm >> 1) | (cpsr_carry << 31), carry = rm & 1
-                            emit_cpsr_carry::<I>(assembler, 1);
-                            if needs_carry {
-                                dynasm! { assembler
-                                    ; .arch aarch64
-                                    ; ubfx w24, w21, #0, #1
-                                }
-                            }
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; extr w23, w1, w21, #1
-                            }
-                        }
-                        _ => {
-                            dynasm! { assembler
-                                ; .arch aarch64
-                                ; ror w23, w21, #shift_amount
-                            }
-                            if needs_carry {
-                                dynasm! { assembler
-                                    ; .arch aarch64
-                                    ; lsr w24, w23, #31
-                                }
-                            }
-                        }
-                    },
-                }
+                emit_immediate_shift::<I>(assembler, shift_type, 21, shift_amount, 23, needs_carry);
             }
             (false, ShiftBy::Register) => {
                 if rn as usize == PC {
