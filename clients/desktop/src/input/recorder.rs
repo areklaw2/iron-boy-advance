@@ -6,9 +6,7 @@ use std::{
     process,
 };
 
-use ironboyadvance::InputRecording;
-
-use super::KEYPAD_IDLE;
+use ironboyadvance::{InputRecording, KEYPAD_IDLE};
 
 pub(crate) struct InputRecorder {
     file: File,

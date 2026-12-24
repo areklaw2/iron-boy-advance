@@ -1,6 +1,6 @@
 mod common;
 
-use common::Headless;
+use common::{Headless, headless::luminance};
 use ironboyadvance_gbc::{VIEWPORT_HEIGHT, VIEWPORT_WIDTH};
 
 const STATUS_ADDRESS: u32 = 0xA000;
@@ -20,11 +20,7 @@ enum Outcome {
 }
 
 fn dark(frame_buffer: &[u32], x: usize, y: usize) -> bool {
-    let pixel = frame_buffer[y * VIEWPORT_WIDTH + x];
-    let red = (pixel >> 16) & 0xFF;
-    let green = (pixel >> 8) & 0xFF;
-    let blue = pixel & 0xFF;
-    ((red * 54 + green * 183 + blue * 19) >> 8) < 0x80
+    luminance(frame_buffer[y * VIEWPORT_WIDTH + x]) < 0x80
 }
 
 fn screen_verdict(headless: &Headless) -> Option<bool> {

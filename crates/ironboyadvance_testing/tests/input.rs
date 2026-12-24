@@ -3,23 +3,25 @@ mod common;
 const PROGRAM: &[u8] = include_bytes!("roms/input.bin");
 
 mod rom_output {
-    use super::{PROGRAM, common::rom::load_program};
-    use ironboyadvance::ExecutionMode;
+    use super::{
+        PROGRAM,
+        common::{Headless, rom::build_rom},
+    };
+    use ironboyadvance::{ExecutionMode, KEYPAD_IDLE};
 
     const PRESSED_RESULT: u32 = 0x0300_0100;
     const RELEASED_RESULT: u32 = 0x0300_0104;
-    const IDLE_BUTTONS: u16 = 0x03FF;
     const START_BIT: u16 = 1 << 3;
 
     fn run_results(mode: ExecutionMode) -> [[u32; 2]; 3] {
-        let mut headless = load_program(PROGRAM, mode);
+        let mut headless = Headless::from_rom(build_rom(PROGRAM), mode);
         let mut run_with = |buttons: u16| {
             headless.set_buttons(buttons);
             headless.run_frame();
             [PRESSED_RESULT, RELEASED_RESULT].map(|address| headless.read_word(address))
         };
 
-        [IDLE_BUTTONS, IDLE_BUTTONS & !START_BIT, IDLE_BUTTONS].map(&mut run_with)
+        [KEYPAD_IDLE, KEYPAD_IDLE & !START_BIT, KEYPAD_IDLE].map(&mut run_with)
     }
 
     const EXPECTED_RESULTS: [[u32; 2]; 3] = [[0, 0], [START_BIT as u32, 0], [START_BIT as u32, 1]];
@@ -39,8 +41,8 @@ mod rom_output {
 #[cfg(target_arch = "aarch64")]
 mod trace_compare {
     use super::{PROGRAM, common::rom::build_rom};
-    use ironboyadvance_execution_compare::compare;
     use ironboyadvance_gba::CYCLES_PER_FRAME;
+    use ironboyadvance_testing::compare;
 
     const TRACED_FRAMES: usize = 2;
     const RELEASE_SEEN_REGISTER: usize = 2;

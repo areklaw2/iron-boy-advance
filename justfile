@@ -23,10 +23,10 @@ disasm *args:
   ./scripts/disasm.sh {{args}}
 
 assemble-self-modifying-test:
-  ./scripts/assemble_arm.sh crates/ironboyadvance/tests/roms/self_modifying.s crates/ironboyadvance/tests/roms/self_modifying.bin
+  ./scripts/assemble_arm.sh crates/ironboyadvance_testing/tests/roms/self_modifying.s crates/ironboyadvance_testing/tests/roms/self_modifying.bin
 
 assemble-input-test:
-  ./scripts/assemble_arm.sh crates/ironboyadvance/tests/roms/input.s crates/ironboyadvance/tests/roms/input.bin
+  ./scripts/assemble_arm.sh crates/ironboyadvance_testing/tests/roms/input.s crates/ironboyadvance_testing/tests/roms/input.bin
 
 # Compile one instruction and disassemble it: just dump arm 0xE0234291 [--raw]
 dump mode encoding *flags:
@@ -37,11 +37,11 @@ record-inputs bios rom name:
   cargo run --release --bin IronBoyAdvance -- --bios "{{bios}}" --rom "{{rom}}" --record-inputs "input_recordings/{{name}}.txt"
 
 compare bios rom *flags:
-  cargo run --release -p ironboyadvance_execution_compare --bin compare -- "{{bios}}" "{{rom}}" {{flags}}
+  cargo run --release -p ironboyadvance_testing --bin compare -- "{{bios}}" "{{rom}}" {{flags}}
 
 bench bios rom *flags:
-  cargo run --release -p ironboyadvance_execution_compare --bin bench -- "{{bios}}" "{{rom}}" {{flags}}
+  cargo run --release -p ironboyadvance_testing --bin bench -- "{{bios}}" "{{rom}}" {{flags}}
 
 profile-bench bios rom *flags:
-  cargo build --release -p ironboyadvance_execution_compare --bin bench
+  cargo build --release -p ironboyadvance_testing --bin bench
   samply record ./target/release/bench "{{bios}}" "{{rom}}" {{flags}}

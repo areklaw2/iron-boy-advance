@@ -2,7 +2,7 @@ use std::error::Error;
 
 use clap::Parser;
 use ironboyadvance::ExecutionMode;
-use ironboyadvance_execution_compare::{LoadedRun, RunOptions, bench};
+use ironboyadvance_testing::{LoadedRun, RunOptions, bench};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let LoadedRun {
@@ -11,9 +11,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         recording,
     } = RunOptions::parse().load()?;
 
-    for mode in [ExecutionMode::Interpreter, ExecutionMode::Jit] {
-        bench(mode, &rom_buffer, &bios_buffer, &recording)?;
-    }
+    bench(ExecutionMode::Interpreter, &rom_buffer, &bios_buffer, &recording)?;
+    #[cfg(target_arch = "aarch64")]
+    bench(ExecutionMode::Jit, &rom_buffer, &bios_buffer, &recording)?;
 
     Ok(())
 }

@@ -124,8 +124,8 @@ mod jit {
 #[cfg(target_arch = "aarch64")]
 mod trace_compare {
     use super::common::files::repo_path;
-    use ironboyadvance_execution_compare::compare;
     use ironboyadvance_gba::CYCLES_PER_FRAME;
+    use ironboyadvance_testing::compare;
     use std::fs;
 
     const TRACED_FRAMES: usize = 10;

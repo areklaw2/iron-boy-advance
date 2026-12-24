@@ -1,4 +1,5 @@
 use bitfields::bitfield;
+use ironboyadvance_common::keypad::KEYPAD_IDLE;
 use ironboyadvance_common::memory::SystemMemoryAccess;
 
 use ironboyadvance_common::register_ops::RegisterOps;
@@ -61,7 +62,7 @@ pub struct Keypad {
 impl Keypad {
     pub fn new() -> Self {
         Self {
-            key_input: KeyInput::from_bits(0x03FF),
+            key_input: KeyInput::from_bits(KEYPAD_IDLE),
             key_control: KeyControl::from_bits(0x0000),
         }
     }

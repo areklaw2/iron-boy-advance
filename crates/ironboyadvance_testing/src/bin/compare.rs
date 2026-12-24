@@ -1,10 +1,11 @@
 use std::error::Error;
 
-use clap::Parser;
-use ironboyadvance_execution_compare::{LoadedRun, RunOptions, compare};
-use ironboyadvance_gba::CYCLES_PER_FRAME;
-
+#[cfg(target_arch = "aarch64")]
 fn main() -> Result<(), Box<dyn Error>> {
+    use clap::Parser;
+    use ironboyadvance_gba::CYCLES_PER_FRAME;
+    use ironboyadvance_testing::{LoadedRun, RunOptions, compare};
+
     let LoadedRun {
         rom_buffer,
         bios_buffer,
@@ -21,4 +22,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("passed: no mismatch in {} frames", recording.frames());
 
     Ok(())
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn main() -> Result<(), Box<dyn Error>> {
+    Err(ironboyadvance::BootError::JitUnsupported.into())
 }

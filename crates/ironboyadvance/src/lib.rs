@@ -8,7 +8,7 @@ use thiserror::Error;
 mod input_recording;
 
 pub use input_recording::{InputRecording, InputRecordingError, RECORDING_UNIX_SECONDS};
-pub use ironboyadvance_common::keypad::KeypadButton;
+pub use ironboyadvance_common::keypad::{KEYPAD_IDLE, KeypadButton};
 pub use ironboyadvance_common::system::{Console, System, Viewport, detect_console};
 
 #[derive(Error, Debug)]

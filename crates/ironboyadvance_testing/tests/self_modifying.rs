@@ -3,7 +3,10 @@ mod common;
 const PROGRAM: &[u8] = include_bytes!("roms/self_modifying.bin");
 
 mod rom_output {
-    use super::{PROGRAM, common::rom::load_program};
+    use super::{
+        PROGRAM,
+        common::{Headless, rom::build_rom},
+    };
     use ironboyadvance::ExecutionMode;
 
     const RESULT_BASE: u32 = 0x0300_0100;
@@ -17,7 +20,7 @@ mod rom_output {
     ];
 
     fn run_results(mode: ExecutionMode) -> [u32; 3] {
-        let mut headless = load_program(PROGRAM, mode);
+        let mut headless = Headless::from_rom(build_rom(PROGRAM), mode);
         headless.run_frames(2);
         [0, 4, 8].map(|offset| headless.read_word(RESULT_BASE + offset))
     }
@@ -37,8 +40,8 @@ mod rom_output {
 #[cfg(target_arch = "aarch64")]
 mod trace_compare {
     use super::{PROGRAM, common::rom::build_rom};
-    use ironboyadvance_execution_compare::compare;
     use ironboyadvance_gba::CYCLES_PER_FRAME;
+    use ironboyadvance_testing::compare;
 
     const TRACED_FRAMES: usize = 2;
 

@@ -1,3 +1,4 @@
+use ironboyadvance_common::keypad::KEYPAD_IDLE;
 use ironboyadvance_common::memory::SystemMemoryAccess;
 
 pub struct Joypad {
@@ -8,7 +9,7 @@ pub struct Joypad {
 impl Joypad {
     pub fn new() -> Self {
         Joypad {
-            button_input: 0x03FF,
+            button_input: KEYPAD_IDLE,
             select: 0x30,
         }
     }

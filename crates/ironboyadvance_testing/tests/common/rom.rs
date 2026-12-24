@@ -1,12 +1,3 @@
-use std::fs;
-
-use ironboyadvance::ExecutionMode;
-
-use super::{
-    Headless,
-    files::{fresh_temp_directory, remove_temp_directory},
-};
-
 const ENTRY_BRANCH_TO_PROGRAM: u32 = 0xEA00002E;
 const HEADER_SIZE: usize = 0xC0;
 const HEADER_CHECKSUM_START: usize = 0xA0;
@@ -28,15 +19,4 @@ pub fn build_rom(program: &[u8]) -> Vec<u8> {
     rom.extend_from_slice(program);
     rom.resize(rom.len().max(MINIMUM_ROM_SIZE), 0);
     rom
-}
-
-pub fn load_program(program: &[u8], mode: ExecutionMode) -> Headless {
-    let directory = fresh_temp_directory();
-
-    let path = directory.join("program.gba");
-    fs::write(&path, build_rom(program)).unwrap_or_else(|error| panic!("failed to write {path:?}: {error}"));
-
-    let headless = Headless::load_with(&path.to_string_lossy(), mode);
-    remove_temp_directory(&directory);
-    headless
 }

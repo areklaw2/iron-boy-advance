@@ -1,38 +1,18 @@
-use std::{
-    env,
-    error::Error,
-    fs, io,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{error::Error, fs};
 
 use clap::Parser;
-use ironboyadvance::InputRecording;
-
-mod bench;
-mod compare;
-
-pub use bench::bench;
-pub use compare::compare;
-
-pub(crate) const IDLE_BUTTONS: u16 = 0x03FF;
+use ironboyadvance::{InputRecording, KEYPAD_IDLE, KeypadButton};
 
 const DEFAULT_FRAMES: usize = 3600;
 const FRAMES_BETWEEN_PRESSES: usize = 30;
 const FRAMES_HELD: usize = 10;
-const A_PRESSED: u16 = IDLE_BUTTONS & !(1 << 0);
-const START_PRESSED: u16 = IDLE_BUTTONS & !(1 << 3);
+const A_PRESSED: u16 = KEYPAD_IDLE & !(1 << KeypadButton::A as u16);
+const START_PRESSED: u16 = KEYPAD_IDLE & !(1 << KeypadButton::Start as u16);
 
-static TEMP_COUNT: AtomicUsize = AtomicUsize::new(0);
-
-pub(crate) fn fresh_temp_directory() -> io::Result<PathBuf> {
-    let count = TEMP_COUNT.fetch_add(1, Ordering::Relaxed);
-    let directory = env::temp_dir()
-        .join("ironboyadvance-compare")
-        .join(format!("{}-{}", process::id(), count));
-    fs::create_dir_all(&directory)?;
-    Ok(directory)
+pub struct LoadedRun {
+    pub rom_buffer: Vec<u8>,
+    pub bios_buffer: Vec<u8>,
+    pub recording: InputRecording,
 }
 
 #[derive(Parser)]
@@ -43,17 +23,11 @@ pub struct RunOptions {
     inputs: Option<String>,
 }
 
-pub struct LoadedRun {
-    pub rom_buffer: Vec<u8>,
-    pub bios_buffer: Vec<u8>,
-    pub recording: InputRecording,
-}
-
 fn default_recording() -> InputRecording {
     let changes = (0..DEFAULT_FRAMES)
         .step_by(FRAMES_BETWEEN_PRESSES)
         .zip([A_PRESSED, START_PRESSED].into_iter().cycle())
-        .flat_map(|(frame, buttons)| [(frame, buttons), (frame + FRAMES_HELD, IDLE_BUTTONS)])
+        .flat_map(|(frame, buttons)| [(frame, buttons), (frame + FRAMES_HELD, KEYPAD_IDLE)])
         .collect();
 
     InputRecording::new(changes, DEFAULT_FRAMES)

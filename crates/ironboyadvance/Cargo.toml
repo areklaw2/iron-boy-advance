@@ -2,23 +2,6 @@
 name = "ironboyadvance"
 version = "0.1.0"
 edition = "2024"
-autotests = false
-
-[[test]]
-name = "gbc"
-path = "tests/gbc.rs"
-
-[[test]]
-name = "gba"
-path = "tests/gba.rs"
-
-[[test]]
-name = "input"
-path = "tests/input.rs"
-
-[[test]]
-name = "self_modifying"
-path = "tests/self_modifying.rs"
 
 [dependencies]
 ironboyadvance_arm7tdmi_interpreter = { path = "../ironboyadvance_arm7tdmi_interpreter" }
@@ -30,6 +13,3 @@ getset = { workspace = true }
 
 [target.'cfg(target_arch = "aarch64")'.dependencies]
 ironboyadvance_arm7tdmi_jit = { path = "../ironboyadvance_arm7tdmi_jit" }
-
-[target.'cfg(target_arch = "aarch64")'.dev-dependencies]
-ironboyadvance_execution_compare = { path = "../ironboyadvance_execution_compare" }

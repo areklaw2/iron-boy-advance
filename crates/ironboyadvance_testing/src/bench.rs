@@ -1,9 +1,9 @@
-use std::{error::Error, fs, time::Instant};
+use std::{error::Error, time::Instant};
 
-use ironboyadvance::{Console, ExecutionMode, InputRecording, RECORDING_UNIX_SECONDS, boot};
+use ironboyadvance::{Console, ExecutionMode, InputRecording, KEYPAD_IDLE, RECORDING_UNIX_SECONDS, boot};
 use ironboyadvance_gba::{CYCLES_PER_FRAME, FPS};
 
-use crate::{IDLE_BUTTONS, fresh_temp_directory};
+use crate::TempDirectory;
 
 pub fn bench(
     mode: ExecutionMode,
@@ -11,8 +11,8 @@ pub fn bench(
     bios_buffer: &[u8],
     recording: &InputRecording,
 ) -> Result<(), Box<dyn Error>> {
-    let directory = fresh_temp_directory()?;
-    let rom_path = directory.join("program.gba");
+    let directory = TempDirectory::new()?;
+    let rom_path = directory.path().join("program.gba");
     let mut system = boot(
         Console::Gba,
         &rom_path.to_string_lossy(),
@@ -23,7 +23,7 @@ pub fn bench(
     )?;
 
     let mut changes = recording.changes().iter().peekable();
-    let mut buttons = IDLE_BUTTONS;
+    let mut buttons = KEYPAD_IDLE;
     let mut overshoot = 0;
 
     let start = Instant::now();
@@ -36,8 +36,6 @@ pub fn bench(
         system.clear_audio_buffer();
     }
     let elapsed = start.elapsed();
-
-    fs::remove_dir_all(directory)?;
 
     let frames = recording.frames();
     let fps = frames as f64 / elapsed.as_secs_f64();

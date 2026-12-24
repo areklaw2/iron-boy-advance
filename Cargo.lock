@@ -1810,7 +1810,6 @@ dependencies = [
  "ironboyadvance_arm7tdmi_interpreter",
  "ironboyadvance_arm7tdmi_jit",
  "ironboyadvance_common",
- "ironboyadvance_execution_compare",
  "ironboyadvance_gba",
  "ironboyadvance_gbc",
  "thiserror 2.0.21",
@@ -1850,19 +1849,6 @@ name = "ironboyadvance_common"
 version = "0.1.0"
 
 [[package]]
-name = "ironboyadvance_execution_compare"
-version = "0.1.0"
-dependencies = [
- "clap",
- "ironboyadvance",
- "ironboyadvance_arm7tdmi",
- "ironboyadvance_arm7tdmi_interpreter",
- "ironboyadvance_arm7tdmi_jit",
- "ironboyadvance_common",
- "ironboyadvance_gba",
-]
-
-[[package]]
 name = "ironboyadvance_gba"
 version = "0.1.0"
 dependencies = [
@@ -1897,6 +1883,20 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ironboyadvance_testing"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "ironboyadvance",
+ "ironboyadvance_arm7tdmi",
+ "ironboyadvance_arm7tdmi_interpreter",
+ "ironboyadvance_arm7tdmi_jit",
+ "ironboyadvance_common",
+ "ironboyadvance_gba",
+ "ironboyadvance_gbc",
 ]
 
 [[package]]

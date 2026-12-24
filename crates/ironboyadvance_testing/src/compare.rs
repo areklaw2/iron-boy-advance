@@ -1,13 +1,17 @@
-use std::{error::Error, fs};
+use std::error::Error;
 
 use ironboyadvance::RECORDING_UNIX_SECONDS;
-use ironboyadvance_arm7tdmi::{CpuState, Dissasemble, cpu::Arm7tdmiCpu, testing::TestBus};
+use ironboyadvance_arm7tdmi::{
+    CpuState, Dissasemble,
+    cpu::{Arm7tdmiCpu, CpuSnapshot},
+    testing::TestBus,
+};
 use ironboyadvance_arm7tdmi_interpreter::Interpreter;
 use ironboyadvance_arm7tdmi_jit::{JitCompiler, decode_arm, decode_thumb};
 use ironboyadvance_common::save_state::SaveState;
 use ironboyadvance_gba::{CYCLES_PER_FRAME, GameBoyAdvance, TraceLine};
 
-use crate::fresh_temp_directory;
+use crate::TempDirectory;
 
 const PROGRESS_CYCLES: usize = 600 * CYCLES_PER_FRAME;
 
@@ -17,11 +21,11 @@ pub fn compare(
     button_inputs: &[(usize, u16)],
     end: usize,
 ) -> Result<TraceLine, Box<dyn Error>> {
-    let interpreter_directory = fresh_temp_directory()?;
-    let jit_directory = fresh_temp_directory()?;
+    let interpreter_directory = TempDirectory::new()?;
+    let jit_directory = TempDirectory::new()?;
 
     let mut interpreter = GameBoyAdvance::new(
-        interpreter_directory.join("program.gba"),
+        interpreter_directory.path().join("program.gba"),
         rom_buffer.clone(),
         bios_buffer.clone(),
         RECORDING_UNIX_SECONDS,
@@ -29,7 +33,7 @@ pub fn compare(
     )?;
 
     let mut jit = GameBoyAdvance::new(
-        jit_directory.join("program.gba"),
+        jit_directory.path().join("program.gba"),
         rom_buffer,
         bios_buffer,
         RECORDING_UNIX_SECONDS,
@@ -71,9 +75,6 @@ pub fn compare(
         }
     }
 
-    fs::remove_dir_all(interpreter_directory)?;
-    fs::remove_dir_all(jit_directory)?;
-
     last_line.ok_or_else(|| "no lines were traced".into())
 }
 
@@ -97,6 +98,56 @@ fn describe(line: &TraceLine) -> String {
     }
 }
 
+fn assert_snapshots_match(interpreter: &CpuSnapshot, jit: &CpuSnapshot, position: usize) {
+    assert_eq!(
+        interpreter.general_registers(),
+        jit.general_registers(),
+        "general_registers differs at position {position}"
+    );
+    assert_eq!(interpreter.cpsr(), jit.cpsr(), "cpsr differs at position {position}");
+    assert_eq!(interpreter.spsrs(), jit.spsrs(), "spsrs differs at position {position}");
+    assert_eq!(
+        interpreter.banked_registers_usr(),
+        jit.banked_registers_usr(),
+        "banked_registers_usr differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.banked_registers_fiq(),
+        jit.banked_registers_fiq(),
+        "banked_registers_fiq differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.banked_registers_svc(),
+        jit.banked_registers_svc(),
+        "banked_registers_svc differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.banked_registers_abt(),
+        jit.banked_registers_abt(),
+        "banked_registers_abt differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.banked_registers_irq(),
+        jit.banked_registers_irq(),
+        "banked_registers_irq differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.banked_registers_und(),
+        jit.banked_registers_und(),
+        "banked_registers_und differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.pipeline(),
+        jit.pipeline(),
+        "pipeline differs at position {position}"
+    );
+    assert_eq!(
+        interpreter.next_access_pattern(),
+        jit.next_access_pattern(),
+        "next_access_pattern differs at position {position}"
+    );
+}
+
 fn report_mismatch(previous_line: Option<&TraceLine>, interpreter_line: &TraceLine, jit_line: &TraceLine, position: usize) {
     println!("previous line: {previous_line:#x?}");
     if let Some(previous_line) = previous_line {
@@ -110,63 +161,7 @@ fn report_mismatch(previous_line: Option<&TraceLine>, interpreter_line: &TraceLi
         jit_line.encoding(),
         "encoding differs at position {position}"
     );
-    let interpreter_snapshot = interpreter_line.cpu_snapshot();
-    let jit_snapshot = jit_line.cpu_snapshot();
-    assert_eq!(
-        interpreter_snapshot.general_registers(),
-        jit_snapshot.general_registers(),
-        "general_registers differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.cpsr(),
-        jit_snapshot.cpsr(),
-        "cpsr differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.spsrs(),
-        jit_snapshot.spsrs(),
-        "spsrs differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.banked_registers_usr(),
-        jit_snapshot.banked_registers_usr(),
-        "banked_registers_usr differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.banked_registers_fiq(),
-        jit_snapshot.banked_registers_fiq(),
-        "banked_registers_fiq differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.banked_registers_svc(),
-        jit_snapshot.banked_registers_svc(),
-        "banked_registers_svc differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.banked_registers_abt(),
-        jit_snapshot.banked_registers_abt(),
-        "banked_registers_abt differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.banked_registers_irq(),
-        jit_snapshot.banked_registers_irq(),
-        "banked_registers_irq differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.banked_registers_und(),
-        jit_snapshot.banked_registers_und(),
-        "banked_registers_und differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.pipeline(),
-        jit_snapshot.pipeline(),
-        "pipeline differs at position {position}"
-    );
-    assert_eq!(
-        interpreter_snapshot.next_access_pattern(),
-        jit_snapshot.next_access_pattern(),
-        "next_access_pattern differs at position {position}"
-    );
+    assert_snapshots_match(interpreter_line.cpu_snapshot(), jit_line.cpu_snapshot(), position);
     assert_eq!(
         interpreter_line.halted(),
         jit_line.halted(),

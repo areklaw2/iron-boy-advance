@@ -1,31 +1,27 @@
-use std::{fs, path::PathBuf};
+use std::fs;
 
-use ironboyadvance::{ExecutionMode, System, SystemInfo, boot, detect_console, system_info};
+use ironboyadvance::{ExecutionMode, RECORDING_UNIX_SECONDS, System, SystemInfo, boot, detect_console, system_info};
+use ironboyadvance_testing::TempDirectory;
 
-use super::files::{fresh_temp_directory, repo_path};
+use super::files::repo_path;
 
 const FNV_OFFSET_BASIS: u64 = 14695981039346656037;
 const FNV_PRIME: u64 = 1099511628211;
 
 const LUMINANCE_RAMP: &[u8] = b"@%#*+=-:. ";
 
-const TEST_UNIX_SECONDS: u64 = 1767225600;
-
-fn staged_rom_path(relative_path: &str) -> (PathBuf, PathBuf) {
-    let source = repo_path(relative_path);
-    let directory = fresh_temp_directory();
-
-    let staged = directory.join(relative_path.replace(['/', '\\', ' '], "_"));
-    fs::copy(&source, &staged).unwrap_or_else(|error| panic!("failed to stage {source:?}: {error}"));
-
-    (directory, staged)
+pub fn luminance(pixel: u32) -> u32 {
+    let red = (pixel >> 16) & 0xFF;
+    let green = (pixel >> 8) & 0xFF;
+    let blue = pixel & 0xFF;
+    (red * 54 + green * 183 + blue * 19) >> 8
 }
 
 pub struct Headless {
     system: Box<dyn System>,
     info: SystemInfo,
     overshoot: usize,
-    staged_directory: PathBuf,
+    _directory: TempDirectory,
 }
 
 impl Headless {
@@ -34,18 +30,24 @@ impl Headless {
     }
 
     pub fn load_with(relative_path: &str, mode: ExecutionMode) -> Headless {
-        let (staged_directory, path) = staged_rom_path(relative_path);
+        let path = repo_path(relative_path);
         let rom = fs::read(&path).unwrap_or_else(|error| panic!("failed to read {path:?}: {error}"));
-        let kind = detect_console(&rom).unwrap_or_else(|| panic!("unrecognized rom format: {path:?}"));
+        Headless::from_rom(rom, mode)
+    }
 
-        let system = boot(kind, &path.to_string_lossy(), rom, Vec::new(), TEST_UNIX_SECONDS, mode)
-            .unwrap_or_else(|error| panic!("failed to boot {path:?}: {error}"));
+    pub fn from_rom(rom: Vec<u8>, mode: ExecutionMode) -> Headless {
+        let directory = TempDirectory::new().expect("failed to create temp directory");
+        let path = directory.path().join("program.rom");
+        let kind = detect_console(&rom).expect("unrecognized rom format");
+
+        let system = boot(kind, &path.to_string_lossy(), rom, Vec::new(), RECORDING_UNIX_SECONDS, mode)
+            .unwrap_or_else(|error| panic!("failed to boot rom: {error}"));
 
         Headless {
             system,
             info: system_info(kind),
             overshoot: 0,
-            staged_directory,
+            _directory: directory,
         }
     }
 
@@ -101,22 +103,12 @@ impl Headless {
         for y in (0..viewport.height).step_by(2) {
             for x in 0..viewport.width {
                 let pixel = frame_buffer[y * viewport.width + x];
-                let red = (pixel >> 16) & 0xFF;
-                let green = (pixel >> 8) & 0xFF;
-                let blue = pixel & 0xFF;
-                let luminance = (red * 54 + green * 183 + blue * 19) >> 8;
-                let index = luminance as usize * (LUMINANCE_RAMP.len() - 1) / 0xFF;
+                let index = luminance(pixel) as usize * (LUMINANCE_RAMP.len() - 1) / 0xFF;
                 rendered.push(LUMINANCE_RAMP[index] as char);
             }
             rendered.push('\n');
         }
 
         rendered
-    }
-}
-
-impl Drop for Headless {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.staged_directory);
     }
 }

@@ -13,7 +13,7 @@ use std::{
 use chrono::Local;
 use getset::{CopyGetters, Getters};
 use ironboyadvance::{
-    BootError, ExecutionMode, RECORDING_UNIX_SECONDS, SystemInfo, Viewport, boot, detect_console, system_info,
+    BootError, ExecutionMode, KEYPAD_IDLE, RECORDING_UNIX_SECONDS, SystemInfo, Viewport, boot, detect_console, system_info,
 };
 use ringbuf::traits::{Observer, Producer};
 use winit::event_loop::EventLoopProxy;
@@ -23,7 +23,7 @@ use crate::{
     app::UserEvent,
     audio::{self, AudioSink},
     config::Config,
-    input::{InputRecorder, KEYPAD_IDLE},
+    input::InputRecorder,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,10 +1,8 @@
-use ironboyadvance::KeypadButton;
+use ironboyadvance::{KEYPAD_IDLE, KeypadButton};
 use std::sync::{
     Arc,
     atomic::{AtomicU16, Ordering},
 };
-
-pub(crate) const KEYPAD_IDLE: u16 = 0x03FF;
 
 pub(crate) struct KeypadTracker {
     keyboard: u16,
