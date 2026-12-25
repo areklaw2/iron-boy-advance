@@ -41,12 +41,12 @@ mod rom_output {
 mod trace_compare {
     use super::{PROGRAM, common::rom::build_rom};
     use ironboyadvance_gba::CYCLES_PER_FRAME;
-    use ironboyadvance_testing::compare;
+    use ironboyadvance_testing::compare_rom;
 
     const TRACED_FRAMES: usize = 2;
 
     #[test]
     fn interpreter_and_jit_lines_match() {
-        compare(build_rom(PROGRAM), Vec::new(), &[], TRACED_FRAMES * CYCLES_PER_FRAME).expect("failed to compare");
+        compare_rom(build_rom(PROGRAM), Vec::new(), &[], TRACED_FRAMES * CYCLES_PER_FRAME).expect("failed to compare");
     }
 }

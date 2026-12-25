@@ -1,21 +1,17 @@
 use std::error::Error;
 
 use ironboyadvance::RECORDING_UNIX_SECONDS;
-use ironboyadvance_arm7tdmi::{
-    CpuState, Dissasemble,
-    cpu::{Arm7tdmiCpu, CpuSnapshot},
-    testing::TestBus,
-};
+use ironboyadvance_arm7tdmi::{CpuState, Dissasemble, cpu::Arm7tdmiCpu, testing::TestBus};
 use ironboyadvance_arm7tdmi_interpreter::Interpreter;
 use ironboyadvance_arm7tdmi_jit::{JitCompiler, decode_arm, decode_thumb};
 use ironboyadvance_common::save_state::SaveState;
 use ironboyadvance_gba::{CYCLES_PER_FRAME, GameBoyAdvance, TraceLine};
 
-use crate::TempDirectory;
+use crate::{TempDirectory, snapshot::assert_snapshots_match};
 
 const PROGRESS_CYCLES: usize = 600 * CYCLES_PER_FRAME;
 
-pub fn compare(
+pub fn compare_rom(
     rom_buffer: Vec<u8>,
     bios_buffer: Vec<u8>,
     button_inputs: &[(usize, u16)],
@@ -96,56 +92,6 @@ fn describe(line: &TraceLine) -> String {
             format!("{address:#010X} THUMB {encoding:04X}     {instruction}")
         }
     }
-}
-
-fn assert_snapshots_match(interpreter: &CpuSnapshot, jit: &CpuSnapshot, position: usize) {
-    assert_eq!(
-        interpreter.general_registers(),
-        jit.general_registers(),
-        "general_registers differs at position {position}"
-    );
-    assert_eq!(interpreter.cpsr(), jit.cpsr(), "cpsr differs at position {position}");
-    assert_eq!(interpreter.spsrs(), jit.spsrs(), "spsrs differs at position {position}");
-    assert_eq!(
-        interpreter.banked_registers_usr(),
-        jit.banked_registers_usr(),
-        "banked_registers_usr differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.banked_registers_fiq(),
-        jit.banked_registers_fiq(),
-        "banked_registers_fiq differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.banked_registers_svc(),
-        jit.banked_registers_svc(),
-        "banked_registers_svc differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.banked_registers_abt(),
-        jit.banked_registers_abt(),
-        "banked_registers_abt differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.banked_registers_irq(),
-        jit.banked_registers_irq(),
-        "banked_registers_irq differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.banked_registers_und(),
-        jit.banked_registers_und(),
-        "banked_registers_und differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.pipeline(),
-        jit.pipeline(),
-        "pipeline differs at position {position}"
-    );
-    assert_eq!(
-        interpreter.next_access_pattern(),
-        jit.next_access_pattern(),
-        "next_access_pattern differs at position {position}"
-    );
 }
 
 fn report_mismatch(previous_line: Option<&TraceLine>, interpreter_line: &TraceLine, jit_line: &TraceLine, position: usize) {

@@ -12,9 +12,10 @@ use crate::{
 
 use super::{CpuMode, CpuState, psr::ProgramStatusRegister};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Getters)]
-#[getset(get = "pub")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Getters, Setters, MutGetters, Default)]
+#[getset(get = "pub", set = "pub")]
 pub struct CpuSnapshot {
+    #[getset(get_mut = "pub")]
     general_registers: [u32; 16],
     banked_registers_usr: [u32; 7],
     banked_registers_fiq: [u32; 7],

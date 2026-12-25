@@ -4,7 +4,7 @@ use std::error::Error;
 fn main() -> Result<(), Box<dyn Error>> {
     use clap::Parser;
     use ironboyadvance_gba::CYCLES_PER_FRAME;
-    use ironboyadvance_testing::{LoadedRun, RunOptions, compare};
+    use ironboyadvance_testing::{LoadedRun, RunOptions, compare_rom};
 
     let LoadedRun {
         rom_buffer,
@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|&(frame, buttons)| (frame * CYCLES_PER_FRAME, buttons))
         .collect();
 
-    compare(rom_buffer, bios_buffer, &button_inputs, recording.frames() * CYCLES_PER_FRAME)?;
+    compare_rom(rom_buffer, bios_buffer, &button_inputs, recording.frames() * CYCLES_PER_FRAME)?;
     println!("passed: no mismatch in {} frames", recording.frames());
 
     Ok(())

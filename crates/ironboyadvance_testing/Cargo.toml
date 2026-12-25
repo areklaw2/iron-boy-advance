@@ -20,6 +20,10 @@ path = "tests/input.rs"
 name = "self_modifying"
 path = "tests/self_modifying.rs"
 
+[[test]]
+name = "compare_instructions"
+path = "tests/compare_instructions.rs"
+
 [dependencies]
 clap = { version = "4.5.23", features = ["derive"] }
 ironboyadvance = { path = "../ironboyadvance" }

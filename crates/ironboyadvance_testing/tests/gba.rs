@@ -125,14 +125,14 @@ mod jit {
 mod trace_compare {
     use super::common::files::repo_path;
     use ironboyadvance_gba::CYCLES_PER_FRAME;
-    use ironboyadvance_testing::compare;
+    use ironboyadvance_testing::compare_rom;
     use std::fs;
 
     const TRACED_FRAMES: usize = 10;
 
     fn assert_rom_traces_match(rom: &str) {
         let bytes = fs::read(repo_path(rom)).unwrap_or_else(|error| panic!("failed to read {rom}: {error}"));
-        compare(bytes, Vec::new(), &[], TRACED_FRAMES * CYCLES_PER_FRAME)
+        compare_rom(bytes, Vec::new(), &[], TRACED_FRAMES * CYCLES_PER_FRAME)
             .unwrap_or_else(|error| panic!("failed to compare {rom}: {error}"));
     }
 

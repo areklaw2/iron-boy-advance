@@ -42,7 +42,7 @@ mod rom_output {
 mod trace_compare {
     use super::{PROGRAM, common::rom::build_rom};
     use ironboyadvance_gba::CYCLES_PER_FRAME;
-    use ironboyadvance_testing::compare;
+    use ironboyadvance_testing::compare_rom;
 
     const TRACED_FRAMES: usize = 2;
     const RELEASE_SEEN_REGISTER: usize = 2;
@@ -62,7 +62,7 @@ mod trace_compare {
 
     #[test]
     fn interpreter_and_jit_lines_match() {
-        let last_line = compare(
+        let last_line = compare_rom(
             build_rom(PROGRAM),
             Vec::new(),
             &BUTTON_INPUTS,
