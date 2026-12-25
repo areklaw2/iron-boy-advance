@@ -1,13 +1,14 @@
 use std::error::Error;
 
 use ironboyadvance::RECORDING_UNIX_SECONDS;
-use ironboyadvance_arm7tdmi::{CpuState, Dissasemble, cpu::Arm7tdmiCpu, testing::TestBus};
 use ironboyadvance_arm7tdmi_interpreter::Interpreter;
-use ironboyadvance_arm7tdmi_jit::{JitCompiler, decode_arm, decode_thumb};
-use ironboyadvance_common::save_state::SaveState;
+use ironboyadvance_arm7tdmi_jit::JitCompiler;
 use ironboyadvance_gba::{CYCLES_PER_FRAME, GameBoyAdvance, TraceLine};
 
-use crate::{TempDirectory, snapshot::assert_snapshots_match};
+use crate::{
+    TempDirectory,
+    reporting::{assert_snapshots_match, describe_instruction},
+};
 
 const PROGRESS_CYCLES: usize = 600 * CYCLES_PER_FRAME;
 
@@ -75,23 +76,7 @@ pub fn compare_rom(
 }
 
 fn describe(line: &TraceLine) -> String {
-    let mut cpu = Arm7tdmiCpu::new(TestBus::default(), false);
-    cpu.load_state(*line.cpu_snapshot());
-
-    let encoding = *line.encoding();
-    let program_counter = line.cpu_snapshot().general_registers()[15];
-    match cpu.cpsr().state() {
-        CpuState::Arm => {
-            let address = program_counter.wrapping_sub(8);
-            let instruction = decode_arm(encoding).disassemble(&mut cpu);
-            format!("{address:#010X} ARM   {encoding:08X} {instruction}")
-        }
-        CpuState::Thumb => {
-            let address = program_counter.wrapping_sub(4);
-            let instruction = decode_thumb(encoding as u16).disassemble(&mut cpu);
-            format!("{address:#010X} THUMB {encoding:04X}     {instruction}")
-        }
-    }
+    describe_instruction(line.cpu_snapshot(), *line.encoding())
 }
 
 fn report_mismatch(previous_line: Option<&TraceLine>, interpreter_line: &TraceLine, jit_line: &TraceLine, position: usize) {

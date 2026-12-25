@@ -3,21 +3,22 @@ use std::{array, error::Error};
 use ironboyadvance_arm7tdmi::{
     CpuMode, CpuState, ExecutionStrategy,
     arm::ArmInstruction,
-    cpu::{Arm7tdmiCpu, CpuSnapshot},
+    cpu::{Arm7tdmiCpu, CpuSnapshot, PC},
     memory::MemoryInterface,
     psr::ProgramStatusRegister,
     trace::MemoryAccess,
 };
 use ironboyadvance_arm7tdmi_interpreter::Interpreter;
-use ironboyadvance_arm7tdmi_jit::{Compile, JitCompiler, JitInterface, decode_arm, decode_thumb};
+use ironboyadvance_arm7tdmi_jit::{Compile, JitCompiler, JitInterface, OVERWRITE_PENDING_BIT, decode_arm, decode_thumb};
 use ironboyadvance_common::{
     memory::{AccessPattern, AccessWidth, SystemMemoryAccess},
     save_state::SaveState,
 };
 
-use crate::snapshot::assert_snapshots_match;
+use crate::reporting::{assert_snapshots_match, describe_instruction};
 
 const INSTRUCTIONS_BASE: u32 = 0x0800_0000;
+const PIPELINE_FLUSH_FETCHES: usize = 2;
 
 #[derive(Debug, Clone)]
 struct SimpleBus {
@@ -25,15 +26,26 @@ struct SimpleBus {
     data: Vec<u8>,
     access_log: Vec<MemoryAccess>,
     block_exit_flags: u8,
+    exit_block_after_access: Option<usize>,
 }
 
 impl SimpleBus {
-    fn new(bytes: &[u8]) -> Self {
+    fn new(instructions: &[u8], exit_block_after_access: Option<usize>) -> Self {
         Self {
-            instructions: bytes.to_vec(),
+            instructions: instructions.to_vec(),
             data: (0..=255).collect(),
             access_log: vec![],
             block_exit_flags: 0,
+            exit_block_after_access,
+        }
+    }
+
+    fn record(&mut self, access: MemoryAccess) {
+        self.access_log.push(access);
+
+        let exit_length = self.exit_block_after_access.map(|access| access + PIPELINE_FLUSH_FETCHES);
+        if exit_length == Some(self.access_log.len()) {
+            self.block_exit_flags = 1 << OVERWRITE_PENDING_BIT;
         }
     }
 
@@ -54,7 +66,7 @@ impl MemoryInterface for SimpleBus {
     fn load_8(&mut self, address: u32, access_pattern: u8) -> u32 {
         let value = self.read_8(address) as u32;
         let memory_access = MemoryAccess::read(address, value, AccessWidth::Byte, access_pattern);
-        self.access_log.push(memory_access);
+        self.record(memory_access);
         value
     }
 
@@ -64,7 +76,7 @@ impl MemoryInterface for SimpleBus {
             false => self.read_16(address & !1) as u32,
         };
         let memory_access = MemoryAccess::read(address, value, AccessWidth::HalfWord, access_pattern);
-        self.access_log.push(memory_access);
+        self.record(memory_access);
         value
     }
 
@@ -74,31 +86,31 @@ impl MemoryInterface for SimpleBus {
             false => self.read_32(address & !3),
         };
         let memory_access = MemoryAccess::read(address, value, AccessWidth::Word, access_pattern);
-        self.access_log.push(memory_access);
+        self.record(memory_access);
         value
     }
 
     fn store_8(&mut self, address: u32, value: u8, access_pattern: u8) {
         self.write_8(address, value);
         let memory_access = MemoryAccess::write(address, value as u32, AccessWidth::Byte, access_pattern);
-        self.access_log.push(memory_access);
+        self.record(memory_access);
     }
 
     fn store_16(&mut self, address: u32, value: u16, access_pattern: u8) {
         self.write_16(address & !1, value);
         let memory_access = MemoryAccess::write(address, value as u32, AccessWidth::HalfWord, access_pattern);
-        self.access_log.push(memory_access);
+        self.record(memory_access);
     }
 
     fn store_32(&mut self, address: u32, value: u32, access_pattern: u8) {
         self.write_32(address & !3, value);
         let memory_access = MemoryAccess::write(address, value, AccessWidth::Word, access_pattern);
-        self.access_log.push(memory_access);
+        self.record(memory_access);
     }
 
     fn idle_cycle(&mut self) {
         let previous = *self.access_log.last().expect("access log starts with an access");
-        self.access_log.push(MemoryAccess::idle(previous))
+        self.record(MemoryAccess::idle(previous))
     }
 
     fn halted(&self) -> bool {
@@ -122,6 +134,7 @@ impl JitInterface for SimpleBus {
     fn watch_memory_range(&mut self, _address: u32, _length: u32) {}
 
     fn take_overwritten_addresses(&mut self) -> Vec<u32> {
+        self.block_exit_flags = 0;
         vec![]
     }
 
@@ -219,11 +232,18 @@ fn thumb_instructions(bytes: &[u8]) -> Vec<u8> {
 pub struct TestCase {
     pub starting_state: CpuSnapshot,
     pub instructions: Vec<u8>,
+    pub exit_block_after_access: Option<usize>,
 }
 
 impl TestCase {
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        let (state_bytes, instruction_bytes) = bytes.split_at_checked(STARTING_STATE_BYTES)?;
+        let (state_bytes, remaining) = bytes.split_at_checked(STARTING_STATE_BYTES)?;
+        let (exit_byte, instruction_bytes) = remaining.split_first()?;
+
+        let exit_block_after_access = match *exit_byte {
+            1..=64 => Some(*exit_byte as usize),
+            _ => None,
+        };
 
         let mut state_words = state_bytes.as_chunks::<4>().0.iter().map(|chunk| u32::from_le_bytes(*chunk));
         let mut next_word = || state_words.next().expect("starting_state read more words than available");
@@ -252,49 +272,98 @@ impl TestCase {
         Some(Self {
             starting_state,
             instructions,
+            exit_block_after_access,
         })
     }
 }
 
-pub fn compare_instructions(test_case: &TestCase) -> Result<CpuSnapshot, Box<dyn Error>> {
-    let mut interpreter_cpu = Arm7tdmiCpu::new(SimpleBus::new(&test_case.instructions), true);
+fn report_mismatch(test_case: &TestCase, interpreter_state: &CpuSnapshot, jit_state: &CpuSnapshot) {
+    let cpsr = ProgramStatusRegister::from_bits_with_defaults(*test_case.starting_state.cpsr());
+    let encodings: Vec<u32> = match cpsr.state() {
+        CpuState::Arm => {
+            let words = test_case.instructions.as_chunks::<4>().0;
+            words.iter().map(|chunk| u32::from_le_bytes(*chunk)).collect()
+        }
+        CpuState::Thumb => {
+            let halfwords = test_case.instructions.as_chunks::<2>().0;
+            halfwords.iter().map(|chunk| u16::from_le_bytes(*chunk) as u32).collect()
+        }
+    };
+    let instruction_bytes: u32 = match cpsr.state() {
+        CpuState::Arm => 4,
+        CpuState::Thumb => 2,
+    };
+
+    println!("instructions:");
+    let mut snapshot = test_case.starting_state;
+    snapshot.general_registers_mut()[PC] = INSTRUCTIONS_BASE + 2 * instruction_bytes;
+    for encoding in encodings {
+        println!("  {}", describe_instruction(&snapshot, encoding));
+        snapshot.general_registers_mut()[PC] += instruction_bytes;
+    }
+    println!("test case: {test_case:x?}");
+    println!("interpreter: {interpreter_state:x?}");
+    println!("jit: {jit_state:x?}");
+}
+
+pub fn compare_instructions(test_case: &TestCase) -> Result<Vec<CpuSnapshot>, Box<dyn Error>> {
+    let mut interpreter_cpu = Arm7tdmiCpu::new(
+        SimpleBus::new(&test_case.instructions, test_case.exit_block_after_access),
+        true,
+    );
     interpreter_cpu.load_state(test_case.starting_state);
     interpreter_cpu.set_pc(INSTRUCTIONS_BASE);
     interpreter_cpu.pipeline_flush();
 
     let mut interpreter = Interpreter::new();
 
-    let mut jit_cpu = Arm7tdmiCpu::new(SimpleBus::new(&test_case.instructions), true);
+    let mut jit_cpu = Arm7tdmiCpu::new(
+        SimpleBus::new(&test_case.instructions, test_case.exit_block_after_access),
+        true,
+    );
     jit_cpu.load_state(test_case.starting_state);
     jit_cpu.set_pc(INSTRUCTIONS_BASE);
     jit_cpu.pipeline_flush();
 
     let mut jit = JitCompiler::new()?;
 
-    jit.cycle(&mut jit_cpu);
-    while interpreter_cpu.bus().access_log.len() < jit_cpu.bus().access_log.len() {
-        interpreter.cycle(&mut interpreter_cpu);
-    }
+    let mut block_states = vec![];
+    loop {
+        jit.cycle(&mut jit_cpu);
+        while interpreter_cpu.bus().access_log.len() < jit_cpu.bus().access_log.len() {
+            interpreter.cycle(&mut interpreter_cpu);
+        }
 
-    let interpreter_state = interpreter_cpu.save_state();
-    let jit_state = jit_cpu.save_state();
+        let interpreter_state = interpreter_cpu.save_state();
+        let jit_state = jit_cpu.save_state();
 
-    assert_snapshots_match(&interpreter_state, &jit_state, 0);
+        if interpreter_state != jit_state
+            || interpreter_cpu.bus().data != jit_cpu.bus().data
+            || interpreter_cpu.bus().access_log != jit_cpu.bus().access_log
+        {
+            report_mismatch(test_case, &interpreter_state, &jit_state);
+        }
 
-    assert_eq!(interpreter_cpu.bus().data, jit_cpu.bus().data, "data differs");
+        assert_snapshots_match(&interpreter_state, &jit_state, block_states.len());
 
-    assert_eq!(
-        interpreter_cpu.bus().access_log.len(),
-        jit_cpu.bus().access_log.len(),
-        "access log lengths differ, interpreter overshot"
-    );
-    for i in 0..interpreter_cpu.bus().access_log.len() {
+        assert_eq!(interpreter_cpu.bus().data, jit_cpu.bus().data, "data differs");
+
         assert_eq!(
-            interpreter_cpu.bus().access_log[i],
-            jit_cpu.bus().access_log[i],
-            "access logs differ at position {i}"
+            interpreter_cpu.bus().access_log.len(),
+            jit_cpu.bus().access_log.len(),
+            "access log lengths differ, interpreter overshot"
         );
-    }
+        for i in 0..interpreter_cpu.bus().access_log.len() {
+            assert_eq!(
+                interpreter_cpu.bus().access_log[i],
+                jit_cpu.bus().access_log[i],
+                "access logs differ at position {i}"
+            );
+        }
 
-    Ok(jit_state)
+        block_states.push(jit_state);
+        if jit_cpu.bus().block_exit_flags == 0 {
+            return Ok(block_states);
+        }
+    }
 }

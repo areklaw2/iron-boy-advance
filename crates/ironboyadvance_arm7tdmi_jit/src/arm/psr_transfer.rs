@@ -1,5 +1,10 @@
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{CpuAction, arm::PsrTransfer, cpu::Arm7tdmiCpu, memory::MemoryInterface};
+use ironboyadvance_arm7tdmi::{
+    CpuAction,
+    arm::PsrTransfer,
+    cpu::{Arm7tdmiCpu, PC},
+    memory::MemoryInterface,
+};
 
 use ironboyadvance_common::memory::AccessPattern;
 
@@ -104,6 +109,6 @@ impl Compile for PsrTransfer {
     }
 
     fn ends_block(&self) -> bool {
-        false
+        self.is_mrs() && self.rd() as usize == PC
     }
 }

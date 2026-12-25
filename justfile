@@ -45,3 +45,6 @@ bench bios rom *flags:
 profile-bench bios rom *flags:
   cargo build --release -p ironboyadvance_testing --bin bench
   samply record ./target/release/bench "{{bios}}" "{{rom}}" {{flags}}
+
+fuzz *flags:
+  cargo +nightly fuzz run --fuzz-dir crates/ironboyadvance_testing/fuzz compare_instructions -- -max_len=301 -len_control=0 {{flags}}

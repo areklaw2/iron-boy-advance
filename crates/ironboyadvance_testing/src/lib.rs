@@ -3,9 +3,9 @@ mod bench;
 mod compare_instructions;
 #[cfg(target_arch = "aarch64")]
 mod compare_rom;
-mod run_options;
 #[cfg(target_arch = "aarch64")]
-mod snapshot;
+mod reporting;
+mod run_options;
 mod temp_directory;
 
 pub use bench::bench;

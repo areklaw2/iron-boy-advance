@@ -1,0 +1,23 @@
+[package]
+name = "ironboyadvance_testing_fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.ironboyadvance_testing]
+path = ".."
+
+[[bin]]
+name = "compare_instructions"
+path = "fuzz_targets/compare_instructions.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
