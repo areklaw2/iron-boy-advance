@@ -22,7 +22,7 @@ pub enum JitError {
 }
 
 const PIPELINE_FLUSH: u32 = 0xFFFF_FFFF;
-const MAX_BLOCK_INSTRUCTIONS: u32 = 32;
+const MAX_BLOCK_INSTRUCTIONS: usize = 32;
 const MAX_CODE_BUFFER_SIZE: usize = 16 * 1024 * 1024;
 
 pub const OVERWRITE_PENDING_BIT: u32 = 0;
@@ -91,7 +91,7 @@ impl JitCompiler {
 
     fn invalidate_overwritten_blocks<I: MemoryInterface + JitInterface>(&mut self, cpu: &mut Arm7tdmiCpu<I>) {
         for address in cpu.bus_mut().take_overwritten_addresses() {
-            for index in 0..MAX_BLOCK_INSTRUCTIONS {
+            for index in 0..MAX_BLOCK_INSTRUCTIONS as u32 {
                 let start_address = (address & !3).wrapping_sub(index * 4);
                 let key = (start_address, CpuState::Arm);
                 if let Some(block) = self.blocks.get(&key)
@@ -101,7 +101,7 @@ impl JitCompiler {
                 }
             }
 
-            for index in 0..MAX_BLOCK_INSTRUCTIONS {
+            for index in 0..MAX_BLOCK_INSTRUCTIONS as u32 {
                 let start_address = (address & !1).wrapping_sub(index * 2);
                 let key = (start_address, CpuState::Thumb);
                 if let Some(block) = self.blocks.get(&key)

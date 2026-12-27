@@ -106,10 +106,31 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
     let start_address = address;
     let mut address = address;
     let mut encoding = first_encoding;
-    let mut instruction = decode_arm(encoding);
-    let mut count = 1;
+    let mut instructions = vec![];
 
     loop {
+        let instruction = decode_arm(encoding);
+        instructions.push((encoding, instruction));
+
+        if instruction.ends_block() || instructions.len() == MAX_BLOCK_INSTRUCTIONS {
+            break;
+        }
+
+        let next_address = address.wrapping_add(4);
+        if cpu.bus().unmirrored_address(next_address) != next_address {
+            break;
+        }
+
+        let Some(next_encoding) = cpu.bus_mut().peek_32(next_address) else {
+            break;
+        };
+
+        address = next_address;
+        encoding = next_encoding;
+    }
+
+    let instruction_count = instructions.len();
+    for (i, (encoding, instruction)) in instructions.into_iter().enumerate() {
         if cpu.tracer().is_some() {
             dynasm! { assembler
                 ; .arch aarch64
@@ -125,18 +146,9 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
             ; mov w20, w0
         }
 
-        if instruction.ends_block() || count == MAX_BLOCK_INSTRUCTIONS {
+        if i + 1 == instruction_count {
             break;
         }
-
-        let next_address = address.wrapping_add(4);
-        if cpu.bus().unmirrored_address(next_address) != next_address {
-            break;
-        }
-
-        let Some(next_encoding) = cpu.bus_mut().peek_32(next_address) else {
-            break;
-        };
 
         let exit_flags_offset = (Arm7tdmiCpu::<I>::bus_offset() + I::block_exit_flags_offset()) as u32;
         let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
@@ -154,14 +166,10 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
         }
 
         emit_call(assembler, guest::fetch_next_arm::<I> as *const ());
-
-        address = next_address;
-        encoding = next_encoding;
-        instruction = decode_arm(next_encoding);
-        count += 1;
     }
 
-    cpu.bus_mut().watch_memory_range(start_address, count * 4);
+    let block_length = (instruction_count * 4) as u32;
+    cpu.bus_mut().watch_memory_range(start_address, block_length);
 
     dynasm! { assembler
         ; .arch aarch64
@@ -174,7 +182,7 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
 
     CompiledBlock {
         offset: start,
-        end_address: start_address.wrapping_add(count * 4),
+        end_address: start_address.wrapping_add(block_length),
     }
 }
 
