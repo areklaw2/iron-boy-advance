@@ -33,22 +33,22 @@ impl Compile for DataProcessing {
         match (is_immediate, shift_by) {
             (true, _) => match needs_carry {
                 false => {
-                    emit_immediate_32(assembler, 23, immediate.rotate_right(rotate));
+                    emit_immediate_32(assembler, 11, immediate.rotate_right(rotate));
                 }
                 true if rotate == 0 => {
-                    emit_cpsr_carry::<I>(assembler, 24);
-                    emit_immediate_32(assembler, 23, immediate);
+                    emit_cpsr_carry::<I>(assembler, 8);
+                    emit_immediate_32(assembler, 11, immediate);
                 }
                 true => {
                     let value = immediate.rotate_right(rotate);
                     let carry = value >> 31;
-                    emit_immediate_32(assembler, 23, value);
-                    emit_immediate_32(assembler, 24, carry);
+                    emit_immediate_32(assembler, 11, value);
+                    emit_immediate_32(assembler, 8, carry);
                 }
             },
             (false, ShiftBy::Immediate) => {
                 emit_register::<I>(assembler, rm, 21);
-                emit_immediate_shift::<I>(assembler, shift_type, 21, shift_amount, 23, needs_carry);
+                emit_immediate_shift::<I>(assembler, shift_type, 21, shift_amount, 11, needs_carry);
             }
             (false, ShiftBy::Register) => {
                 if rn as usize == PC {
@@ -65,7 +65,7 @@ impl Compile for DataProcessing {
                     dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
                 }
 
-                emit_register_shift::<I>(assembler, shift_type, 21, 22, 23, needs_carry);
+                emit_register_shift::<I>(assembler, shift_type, 21, 22, 11, needs_carry);
             }
         }
 
@@ -75,35 +75,35 @@ impl Compile for DataProcessing {
 
         match opcode {
             ADD | CMN => match set_flags {
-                true => dynasm!(assembler ; .arch aarch64 ; adds w0, w20, w23),
-                false => dynasm!(assembler ; .arch aarch64 ; add w0, w20, w23),
+                true => dynasm!(assembler ; .arch aarch64 ; adds w0, w20, w11),
+                false => dynasm!(assembler ; .arch aarch64 ; add w0, w20, w11),
             },
             SUB | CMP => match set_flags {
-                true => dynasm!(assembler ; .arch aarch64 ; subs w0, w20, w23),
-                false => dynasm!(assembler ; .arch aarch64 ; sub w0, w20, w23),
+                true => dynasm!(assembler ; .arch aarch64 ; subs w0, w20, w11),
+                false => dynasm!(assembler ; .arch aarch64 ; sub w0, w20, w11),
             },
             RSB => match set_flags {
-                true => dynasm!(assembler ; .arch aarch64 ; subs w0, w23, w20),
-                false => dynasm!(assembler ; .arch aarch64 ; sub w0, w23, w20),
+                true => dynasm!(assembler ; .arch aarch64 ; subs w0, w11, w20),
+                false => dynasm!(assembler ; .arch aarch64 ; sub w0, w11, w20),
             },
             ADC => match set_flags {
-                true => dynasm!(assembler ; .arch aarch64 ; adcs w0, w20, w23),
-                false => dynasm!(assembler ; .arch aarch64 ; adc w0, w20, w23),
+                true => dynasm!(assembler ; .arch aarch64 ; adcs w0, w20, w11),
+                false => dynasm!(assembler ; .arch aarch64 ; adc w0, w20, w11),
             },
             SBC => match set_flags {
-                true => dynasm!(assembler ; .arch aarch64 ; sbcs w0, w20, w23),
-                false => dynasm!(assembler ; .arch aarch64 ; sbc w0, w20, w23),
+                true => dynasm!(assembler ; .arch aarch64 ; sbcs w0, w20, w11),
+                false => dynasm!(assembler ; .arch aarch64 ; sbc w0, w20, w11),
             },
             RSC => match set_flags {
-                true => dynasm!(assembler ; .arch aarch64 ; sbcs w0, w23, w20),
-                false => dynasm!(assembler ; .arch aarch64 ; sbc w0, w23, w20),
+                true => dynasm!(assembler ; .arch aarch64 ; sbcs w0, w11, w20),
+                false => dynasm!(assembler ; .arch aarch64 ; sbc w0, w11, w20),
             },
-            AND | TST => dynasm!(assembler ; .arch aarch64 ; and w0, w20, w23),
-            EOR | TEQ => dynasm!(assembler ; .arch aarch64 ; eor w0, w20, w23),
-            ORR => dynasm!(assembler ; .arch aarch64 ; orr w0, w20, w23),
-            BIC => dynasm!(assembler ; .arch aarch64 ; bic w0, w20, w23),
-            MOV => dynasm!(assembler ; .arch aarch64 ; mov w0, w23),
-            MVN => dynasm!(assembler ; .arch aarch64 ; mvn w0, w23),
+            AND | TST => dynasm!(assembler ; .arch aarch64 ; and w0, w20, w11),
+            EOR | TEQ => dynasm!(assembler ; .arch aarch64 ; eor w0, w20, w11),
+            ORR => dynasm!(assembler ; .arch aarch64 ; orr w0, w20, w11),
+            BIC => dynasm!(assembler ; .arch aarch64 ; bic w0, w20, w11),
+            MOV => dynasm!(assembler ; .arch aarch64 ; mov w0, w11),
+            MVN => dynasm!(assembler ; .arch aarch64 ; mvn w0, w11),
         }
 
         if set_flags {

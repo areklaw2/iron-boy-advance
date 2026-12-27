@@ -318,7 +318,7 @@ fn emit_store_flags_nzc<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Rel
         ; ldrb w2, [x19, #cpsr_offset + 3]
         ; and w2, w2, #0x10
         ; orr w1, w1, w2
-        ; orr w1, w1, w24, lsl #5
+        ; orr w1, w1, w8, lsl #5
         ; strb w1, [x19, #cpsr_offset + 3]
     }
 }
@@ -359,11 +359,11 @@ fn emit_immediate_shift<I: MemoryInterface>(
     use ShiftType::*;
     if needs_carry {
         match (shift_type, amount) {
-            (LSL, 0) => emit_cpsr_carry::<I>(assembler, 24),
-            (LSL, _) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #32 - amount, #32 - amount),
-            (LSR | ASR, 0) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #31, #31),
-            (ROR, 0) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #0, #0),
-            (LSR | ASR | ROR, _) => dynasm!(assembler ; .arch aarch64 ; ubfm w24, W(value), #amount - 1, #amount - 1),
+            (LSL, 0) => emit_cpsr_carry::<I>(assembler, 8),
+            (LSL, _) => dynasm!(assembler ; .arch aarch64 ; ubfm w8, W(value), #32 - amount, #32 - amount),
+            (LSR | ASR, 0) => dynasm!(assembler ; .arch aarch64 ; ubfm w8, W(value), #31, #31),
+            (ROR, 0) => dynasm!(assembler ; .arch aarch64 ; ubfm w8, W(value), #0, #0),
+            (LSR | ASR | ROR, _) => dynasm!(assembler ; .arch aarch64 ; ubfm w8, W(value), #amount - 1, #amount - 1),
         }
     }
 
@@ -434,7 +434,7 @@ fn emit_register_shift<I: MemoryInterface>(
         dynasm! { assembler
             ; .arch aarch64
             ; cmp w1, #0
-            ; csel w24, w2, w5, eq
+            ; csel w8, w2, w5, eq
         }
     }
 }

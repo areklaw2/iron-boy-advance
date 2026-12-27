@@ -76,7 +76,7 @@ impl Compile for BlockDataTransfer {
                     emit_call(assembler, guest::load_32::<I> as *const ());
                     dynasm! { assembler
                         ; .arch aarch64
-                        ; mov w23, w0
+                        ; mov w11, w0
                     }
 
                     if write_back && i == 0 {
@@ -86,7 +86,7 @@ impl Compile for BlockDataTransfer {
                         emit_set_register::<I>(assembler, rn, 21);
                     }
 
-                    emit_set_register::<I>(assembler, register, 23);
+                    emit_set_register::<I>(assembler, register, 11);
 
                     if !pre_index {
                         dynasm! { assembler
@@ -129,14 +129,14 @@ impl Compile for BlockDataTransfer {
                             ; add w20, w20, #4
                         }
                     }
-                    emit_register::<I>(assembler, register, 23);
+                    emit_register::<I>(assembler, register, 11);
 
                     if register as usize == PC {
                         match write_back && rn as usize == PC {
                             true => {}
                             false => dynasm! { assembler
                                 ; .arch aarch64
-                                ; add w23, w23, #4
+                                ; add w11, w11, #4
                             },
                         }
                     }
@@ -145,7 +145,7 @@ impl Compile for BlockDataTransfer {
                         ; .arch aarch64
                         ; mov x0, x19
                         ; mov w1, w20
-                        ; mov w2, w23
+                        ; mov w2, w11
                         ; mov w3, #access_pattern
                     }
                     emit_call(assembler, guest::store_32::<I> as *const ());
