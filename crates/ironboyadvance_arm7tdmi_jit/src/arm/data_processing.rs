@@ -6,8 +6,9 @@ use ironboyadvance_arm7tdmi::{
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    Compile, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_immediate_shift, emit_load_flags,
-    emit_register, emit_register_shift, emit_set_register, emit_store_flags_nzc, emit_store_flags_nzcv, guest,
+    BANKED_REGISTERS, Compile, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_immediate_shift,
+    emit_load_flags, emit_register, emit_register_shift, emit_set_register, emit_store_flags_nzc, emit_store_flags_nzcv,
+    guest,
 };
 
 impl Compile for DataProcessing {
@@ -161,5 +162,35 @@ impl Compile for DataProcessing {
 
     fn ends_block(&self) -> bool {
         self.rd() as usize == PC
+    }
+
+    fn registers_read(&self) -> u16 {
+        use DataProcessingOpcode::*;
+        let mut registers = 0;
+        if !matches!(self.opcode(), MOV | MVN) {
+            registers |= 1 << self.rn() as usize;
+        }
+        if !self.is_immediate() {
+            registers |= 1 << self.rm() as usize;
+        }
+        if !self.is_immediate() && matches!(self.shift_by(), ShiftBy::Register) {
+            registers |= 1 << self.rs() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        use DataProcessingOpcode::*;
+        match self.opcode() {
+            TST | TEQ | CMP | CMN => 0,
+            _ => 1 << self.rd() as usize,
+        }
+    }
+
+    fn registers_uncached(&self) -> u16 {
+        match self.sets_flags() && self.rd() as usize == PC {
+            true => BANKED_REGISTERS,
+            false => 0,
+        }
     }
 }

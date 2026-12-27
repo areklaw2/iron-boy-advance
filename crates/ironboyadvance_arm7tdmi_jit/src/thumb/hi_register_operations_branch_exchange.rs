@@ -70,4 +70,34 @@ impl Compile for HiRegisterOperationsBranchExchange {
         };
         destination == PC
     }
+
+    fn registers_read(&self) -> u16 {
+        use HiRegOpsBxOpcode::*;
+        let opcode: HiRegOpsBxOpcode = self.opcode().into();
+        let destination = match self.h1() {
+            true => self.hd() as usize + 8,
+            false => self.rd() as usize,
+        };
+        let source = match self.h2() {
+            true => self.hs() as usize + 8,
+            false => self.rs() as usize,
+        };
+        match opcode {
+            ADD | CMP => 1 << destination | 1 << source,
+            MOV | BX => 1 << source,
+        }
+    }
+
+    fn registers_written(&self) -> u16 {
+        use HiRegOpsBxOpcode::*;
+        let opcode: HiRegOpsBxOpcode = self.opcode().into();
+        let destination = match self.h1() {
+            true => self.hd() as usize + 8,
+            false => self.rd() as usize,
+        };
+        match opcode {
+            ADD | MOV => 1 << destination,
+            CMP | BX => 0,
+        }
+    }
 }

@@ -70,4 +70,16 @@ impl Compile for Multiply {
     fn ends_block(&self) -> bool {
         self.rd() as usize == PC
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rm() as usize | 1 << self.rs() as usize;
+        if self.accumulate() {
+            registers |= 1 << self.rn() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << self.rd() as usize
+    }
 }

@@ -1,7 +1,7 @@
 use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{memory::MemoryInterface, thumb::SoftwareInterrupt};
 
-use crate::{Compile, emit_call, guest};
+use crate::{CACHEABLE_REGISTERS, Compile, emit_call, guest};
 
 impl Compile for SoftwareInterrupt {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -16,5 +16,17 @@ impl Compile for SoftwareInterrupt {
 
     fn ends_block(&self) -> bool {
         true
+    }
+
+    fn registers_read(&self) -> u16 {
+        0
+    }
+
+    fn registers_written(&self) -> u16 {
+        0
+    }
+
+    fn registers_uncached(&self) -> u16 {
+        CACHEABLE_REGISTERS
     }
 }

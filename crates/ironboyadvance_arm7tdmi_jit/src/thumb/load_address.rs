@@ -40,4 +40,15 @@ impl Compile for LoadAddress {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        match self.sp() {
+            true => 1 << SP,
+            false => 0,
+        }
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << self.rd() as usize
+    }
 }

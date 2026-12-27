@@ -32,4 +32,12 @@ impl Compile for AddOffsetToSp {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        1 << SP
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << SP
+    }
 }

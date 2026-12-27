@@ -24,6 +24,8 @@ pub enum JitError {
 const PIPELINE_FLUSH: u32 = 0xFFFF_FFFF;
 const MAX_BLOCK_INSTRUCTIONS: usize = 32;
 const MAX_CODE_BUFFER_SIZE: usize = 16 * 1024 * 1024;
+const CACHEABLE_REGISTERS: u16 = 0x7FFF;
+const BANKED_REGISTERS: u16 = 0x7F00;
 
 pub const OVERWRITE_PENDING_BIT: u32 = 0;
 pub const HALTED_BIT: u32 = 1;
@@ -38,9 +40,16 @@ pub(crate) struct CompiledBlock {
 }
 
 pub trait Compile {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>);
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>)
+    where
+        Self: Sized;
 
     fn ends_block(&self) -> bool;
+    fn registers_read(&self) -> u16;
+    fn registers_written(&self) -> u16;
+    fn registers_uncached(&self) -> u16 {
+        0
+    }
 }
 
 pub trait JitInterface {

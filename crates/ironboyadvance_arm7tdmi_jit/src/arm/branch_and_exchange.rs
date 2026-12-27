@@ -27,4 +27,12 @@ impl Compile for BranchAndExchange {
     fn ends_block(&self) -> bool {
         true
     }
+
+    fn registers_read(&self) -> u16 {
+        1 << self.rn() as usize
+    }
+
+    fn registers_written(&self) -> u16 {
+        0
+    }
 }

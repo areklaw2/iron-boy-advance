@@ -27,4 +27,12 @@ impl Compile for UnconditionalBranch {
     fn ends_block(&self) -> bool {
         true
     }
+
+    fn registers_read(&self) -> u16 {
+        0
+    }
+
+    fn registers_written(&self) -> u16 {
+        0
+    }
 }

@@ -1,6 +1,6 @@
 use crate::{
-    Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface, MAX_BLOCK_INSTRUCTIONS,
-    OVERWRITE_PENDING_BIT, emit_call, emit_epilogue, emit_immediate_32, emit_prologue, guest,
+    CACHEABLE_REGISTERS, Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface,
+    MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT, emit_call, emit_epilogue, emit_immediate_32, emit_prologue, guest,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -35,6 +35,31 @@ mod sp_relative_load_store;
 mod unconditional_branch;
 mod undefined;
 
+fn inner_instruction(instruction: &ThumbInstruction) -> &dyn Compile {
+    match instruction {
+        ThumbInstruction::MoveShiftedRegister(i) => i,
+        ThumbInstruction::AddSubtract(i) => i,
+        ThumbInstruction::MoveCompareAddSubtractImmediate(i) => i,
+        ThumbInstruction::AluOperations(i) => i,
+        ThumbInstruction::HiRegisterOperationsBranchExchange(i) => i,
+        ThumbInstruction::PcRelativeLoad(i) => i,
+        ThumbInstruction::LoadStoreRegisterOffset(i) => i,
+        ThumbInstruction::LoadStoreSignExtendedByteHalfword(i) => i,
+        ThumbInstruction::LoadStoreImmediateOffset(i) => i,
+        ThumbInstruction::LoadStoreHalfword(i) => i,
+        ThumbInstruction::SpRelativeLoadStore(i) => i,
+        ThumbInstruction::LoadAddress(i) => i,
+        ThumbInstruction::AddOffsetToSp(i) => i,
+        ThumbInstruction::PushPopRegisters(i) => i,
+        ThumbInstruction::MultipleLoadStore(i) => i,
+        ThumbInstruction::ConditionalBranch(i) => i,
+        ThumbInstruction::SoftwareInterrupt(i) => i,
+        ThumbInstruction::UnconditionalBranch(i) => i,
+        ThumbInstruction::LongBranchWithLink(i) => i,
+        ThumbInstruction::Undefined(i) => i,
+    }
+}
+
 impl Compile for ThumbInstruction {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         match self {
@@ -62,28 +87,19 @@ impl Compile for ThumbInstruction {
     }
 
     fn ends_block(&self) -> bool {
-        match self {
-            Self::MoveShiftedRegister(i) => i.ends_block(),
-            Self::AddSubtract(i) => i.ends_block(),
-            Self::MoveCompareAddSubtractImmediate(i) => i.ends_block(),
-            Self::AluOperations(i) => i.ends_block(),
-            Self::HiRegisterOperationsBranchExchange(i) => i.ends_block(),
-            Self::PcRelativeLoad(i) => i.ends_block(),
-            Self::LoadStoreRegisterOffset(i) => i.ends_block(),
-            Self::LoadStoreSignExtendedByteHalfword(i) => i.ends_block(),
-            Self::LoadStoreImmediateOffset(i) => i.ends_block(),
-            Self::LoadStoreHalfword(i) => i.ends_block(),
-            Self::SpRelativeLoadStore(i) => i.ends_block(),
-            Self::LoadAddress(i) => i.ends_block(),
-            Self::AddOffsetToSp(i) => i.ends_block(),
-            Self::PushPopRegisters(i) => i.ends_block(),
-            Self::MultipleLoadStore(i) => i.ends_block(),
-            Self::ConditionalBranch(i) => i.ends_block(),
-            Self::SoftwareInterrupt(i) => i.ends_block(),
-            Self::UnconditionalBranch(i) => i.ends_block(),
-            Self::LongBranchWithLink(i) => i.ends_block(),
-            Self::Undefined(i) => i.ends_block(),
-        }
+        inner_instruction(self).ends_block()
+    }
+
+    fn registers_read(&self) -> u16 {
+        inner_instruction(self).registers_read() & CACHEABLE_REGISTERS
+    }
+
+    fn registers_written(&self) -> u16 {
+        inner_instruction(self).registers_written() & CACHEABLE_REGISTERS
+    }
+
+    fn registers_uncached(&self) -> u16 {
+        inner_instruction(self).registers_uncached()
     }
 }
 

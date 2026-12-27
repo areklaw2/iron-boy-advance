@@ -58,4 +58,15 @@ impl Compile for LongBranchWithLink {
     fn ends_block(&self) -> bool {
         self.high()
     }
+
+    fn registers_read(&self) -> u16 {
+        match self.high() {
+            true => 1 << LR,
+            false => 0,
+        }
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << LR
+    }
 }

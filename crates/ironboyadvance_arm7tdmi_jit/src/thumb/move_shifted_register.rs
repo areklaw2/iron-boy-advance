@@ -26,4 +26,12 @@ impl Compile for MoveShiftedRegister {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        1 << self.rs() as usize
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << self.rd() as usize
+    }
 }

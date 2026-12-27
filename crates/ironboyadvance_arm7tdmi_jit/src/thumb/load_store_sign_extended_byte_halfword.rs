@@ -86,4 +86,19 @@ impl Compile for LoadStoreSignExtendedByteHalfword {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.ro() as usize | 1 << self.rb() as usize;
+        if !self.signed() && !self.halfword() {
+            registers |= 1 << self.rd() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        match !self.signed() && !self.halfword() {
+            true => 0,
+            false => 1 << self.rd() as usize,
+        }
+    }
 }

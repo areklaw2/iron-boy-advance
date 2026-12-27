@@ -169,4 +169,23 @@ impl Compile for PushPopRegisters {
     fn ends_block(&self) -> bool {
         self.load() && (self.store_lr_load_pc() || self.register_list_bits() == 0)
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << SP;
+        if !self.load() {
+            registers |= self.register_list_bits() as u16;
+        }
+        if !self.load() && self.store_lr_load_pc() {
+            registers |= 1 << LR;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        let mut registers = 1 << SP;
+        if self.load() {
+            registers |= self.register_list_bits() as u16;
+        }
+        registers
+    }
 }

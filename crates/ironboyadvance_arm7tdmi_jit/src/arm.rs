@@ -1,7 +1,7 @@
 use crate::{
-    Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface, MAX_BLOCK_INSTRUCTIONS,
-    OVERWRITE_PENDING_BIT, emit_action, emit_call, emit_epilogue, emit_immediate_32, emit_is_condition, emit_prologue,
-    guest,
+    CACHEABLE_REGISTERS, Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface,
+    MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT, emit_action, emit_call, emit_epilogue, emit_immediate_32,
+    emit_is_condition, emit_prologue, guest,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -28,6 +28,26 @@ mod single_data_swap;
 mod single_data_transfer;
 mod software_interrupt;
 mod undefined;
+
+fn inner_instruction(instruction: &ArmInstruction) -> &dyn Compile {
+    match instruction {
+        ArmInstruction::DataProcessing(i) => i,
+        ArmInstruction::PsrTransfer(i) => i,
+        ArmInstruction::Multiply(i) => i,
+        ArmInstruction::MultiplyLong(i) => i,
+        ArmInstruction::SingleDataSwap(i) => i,
+        ArmInstruction::BranchAndExchange(i) => i,
+        ArmInstruction::HalfwordAndSignedDataTransfer(i) => i,
+        ArmInstruction::SingleDataTransfer(i) => i,
+        ArmInstruction::Undefined(i) => i,
+        ArmInstruction::BlockDataTransfer(i) => i,
+        ArmInstruction::BranchAndBranchWithLink(i) => i,
+        ArmInstruction::SoftwareInterrupt(i) => i,
+        ArmInstruction::CoprocessorDataOperation(i) => i,
+        ArmInstruction::CoprocessorDataTransfer(i) => i,
+        ArmInstruction::CoprocessorRegisterTransfer(i) => i,
+    }
+}
 
 impl Compile for ArmInstruction {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -74,23 +94,19 @@ impl Compile for ArmInstruction {
     }
 
     fn ends_block(&self) -> bool {
-        match self {
-            Self::DataProcessing(i) => i.ends_block(),
-            Self::PsrTransfer(i) => i.ends_block(),
-            Self::Multiply(i) => i.ends_block(),
-            Self::MultiplyLong(i) => i.ends_block(),
-            Self::SingleDataSwap(i) => i.ends_block(),
-            Self::BranchAndExchange(i) => i.ends_block(),
-            Self::HalfwordAndSignedDataTransfer(i) => i.ends_block(),
-            Self::SingleDataTransfer(i) => i.ends_block(),
-            Self::Undefined(i) => i.ends_block(),
-            Self::BlockDataTransfer(i) => i.ends_block(),
-            Self::BranchAndBranchWithLink(i) => i.ends_block(),
-            Self::SoftwareInterrupt(i) => i.ends_block(),
-            Self::CoprocessorDataOperation(i) => i.ends_block(),
-            Self::CoprocessorDataTransfer(i) => i.ends_block(),
-            Self::CoprocessorRegisterTransfer(i) => i.ends_block(),
-        }
+        inner_instruction(self).ends_block()
+    }
+
+    fn registers_read(&self) -> u16 {
+        inner_instruction(self).registers_read() & CACHEABLE_REGISTERS
+    }
+
+    fn registers_written(&self) -> u16 {
+        inner_instruction(self).registers_written() & CACHEABLE_REGISTERS
+    }
+
+    fn registers_uncached(&self) -> u16 {
+        inner_instruction(self).registers_uncached()
     }
 }
 

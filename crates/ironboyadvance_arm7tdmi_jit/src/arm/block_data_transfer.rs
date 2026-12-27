@@ -2,7 +2,7 @@ use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, arm::BlockDataTransfer, cpu::PC, memory::MemoryInterface};
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{BANKED_REGISTERS, Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
 
 impl Compile for BlockDataTransfer {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -192,5 +192,31 @@ impl Compile for BlockDataTransfer {
     fn ends_block(&self) -> bool {
         let transfer_pc = self.register_list() == 0 || (self.register_list() >> PC) & 1 == 1;
         (self.load() && transfer_pc) || (self.write_back() && self.rn() as usize == PC)
+    }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rn() as usize;
+        if !self.load() {
+            registers |= self.register_list();
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        let mut registers = 0;
+        if self.load() {
+            registers |= self.register_list();
+        }
+        if self.write_back() {
+            registers |= 1 << self.rn() as usize;
+        }
+        registers
+    }
+
+    fn registers_uncached(&self) -> u16 {
+        match self.load_psr_force_user() {
+            true => BANKED_REGISTERS,
+            false => 0,
+        }
     }
 }

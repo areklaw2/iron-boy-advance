@@ -8,7 +8,7 @@ use ironboyadvance_arm7tdmi::{
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
+use crate::{BANKED_REGISTERS, Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
 
 impl Compile for PsrTransfer {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -110,5 +110,26 @@ impl Compile for PsrTransfer {
 
     fn ends_block(&self) -> bool {
         self.is_mrs() && self.rd() as usize == PC
+    }
+
+    fn registers_read(&self) -> u16 {
+        match self.is_mrs() || self.is_immediate() {
+            true => 0,
+            false => 1 << self.rm() as usize,
+        }
+    }
+
+    fn registers_written(&self) -> u16 {
+        match self.is_mrs() {
+            true => 1 << self.rd() as usize,
+            false => 0,
+        }
+    }
+
+    fn registers_uncached(&self) -> u16 {
+        match self.is_mrs() || self.is_spsr() {
+            true => 0,
+            false => BANKED_REGISTERS,
+        }
     }
 }

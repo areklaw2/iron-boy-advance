@@ -135,6 +135,28 @@ impl Compile for HalfwordAndSignedDataTransfer {
         let updates_base = self.write_back() || !self.pre_index();
         (updates_base && self.rn() as usize == PC) || (self.load() && self.rd() as usize == PC)
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rn() as usize;
+        if !self.is_immediate() {
+            registers |= 1 << self.rm() as usize;
+        }
+        if !self.load() {
+            registers |= 1 << self.rd() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        let mut registers = 0;
+        if self.load() {
+            registers |= 1 << self.rd() as usize;
+        }
+        if self.write_back() || !self.pre_index() {
+            registers |= 1 << self.rn() as usize;
+        }
+        registers
+    }
 }
 
 fn emit_write_back<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>, rn: u32, flush_follows: bool) {

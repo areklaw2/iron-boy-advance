@@ -40,4 +40,20 @@ impl Compile for MoveCompareAddSubtractImmediate {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        let opcode: MovCmpAddSubImmediateOpcode = self.opcode().into();
+        match opcode {
+            MovCmpAddSubImmediateOpcode::MOV => 0,
+            _ => 1 << self.rd() as usize,
+        }
+    }
+
+    fn registers_written(&self) -> u16 {
+        let opcode: MovCmpAddSubImmediateOpcode = self.opcode().into();
+        match opcode {
+            MovCmpAddSubImmediateOpcode::CMP => 0,
+            _ => 1 << self.rd() as usize,
+        }
+    }
 }

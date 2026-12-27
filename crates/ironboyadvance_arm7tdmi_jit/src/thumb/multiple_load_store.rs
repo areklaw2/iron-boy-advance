@@ -123,4 +123,20 @@ impl Compile for MultipleLoadStore {
     fn ends_block(&self) -> bool {
         self.load() && self.register_list_bits() == 0
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rb() as usize;
+        if !self.load() {
+            registers |= self.register_list_bits() as u16;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        let mut registers = 1 << self.rb() as usize;
+        if self.load() {
+            registers |= self.register_list_bits() as u16;
+        }
+        registers
+    }
 }

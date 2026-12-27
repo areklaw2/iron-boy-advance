@@ -78,4 +78,23 @@ impl Compile for AluOperations {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        use AluOperationsOpcode::*;
+        let opcode: AluOperationsOpcode = self.opcode().into();
+        let mut registers = 1 << self.rs() as usize;
+        if !matches!(opcode, NEG | MVN) {
+            registers |= 1 << self.rd() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        use AluOperationsOpcode::*;
+        let opcode: AluOperationsOpcode = self.opcode().into();
+        match opcode {
+            TST | CMP | CMN => 0,
+            _ => 1 << self.rd() as usize,
+        }
+    }
 }

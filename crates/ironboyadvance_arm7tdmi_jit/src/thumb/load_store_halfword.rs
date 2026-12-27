@@ -55,4 +55,19 @@ impl Compile for LoadStoreHalfword {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rb() as usize;
+        if !self.load() {
+            registers |= 1 << self.rd() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        match self.load() {
+            true => 1 << self.rd() as usize,
+            false => 0,
+        }
+    }
 }

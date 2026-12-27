@@ -92,4 +92,16 @@ impl Compile for MultiplyLong {
     fn ends_block(&self) -> bool {
         self.rd_hi() as usize == PC || self.rd_lo() as usize == PC
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rm() as usize | 1 << self.rs() as usize;
+        if self.accumulate() {
+            registers |= 1 << self.rd_lo() as usize | 1 << self.rd_hi() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << self.rd_lo() as usize | 1 << self.rd_hi() as usize
+    }
 }

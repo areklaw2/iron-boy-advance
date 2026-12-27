@@ -32,4 +32,16 @@ impl Compile for AddSubtract {
     fn ends_block(&self) -> bool {
         false
     }
+
+    fn registers_read(&self) -> u16 {
+        let mut registers = 1 << self.rs() as usize;
+        if !self.is_immediate() {
+            registers |= 1 << self.rn() as usize;
+        }
+        registers
+    }
+
+    fn registers_written(&self) -> u16 {
+        1 << self.rd() as usize
+    }
 }
