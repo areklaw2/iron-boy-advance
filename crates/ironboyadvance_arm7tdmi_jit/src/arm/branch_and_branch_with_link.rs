@@ -7,20 +7,24 @@ use ironboyadvance_arm7tdmi::{
 };
 use ironboyadvance_common::bits::SignExtend;
 
-use crate::{Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
+use crate::{
+    Compile,
+    emit::{emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for BranchAndBranchWithLink {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         let offset = (self.offset().sign_extend(24) << 2) as u32;
 
-        emit_register::<I>(assembler, PC as u32, 20);
+        emit_load_register::<I>(assembler, PC as u32, 20);
 
         if self.link() {
             dynasm! { assembler
                 ; .arch aarch64
                 ; sub w21, w20, #4
             }
-            emit_set_register::<I>(assembler, LR as u32, 21);
+            emit_store_register::<I>(assembler, LR as u32, 21);
         }
 
         emit_immediate_32(assembler, 10, offset);
@@ -28,7 +32,7 @@ impl Compile for BranchAndBranchWithLink {
             ; .arch aarch64
             ; add w20, w20, w10
         }
-        emit_set_register::<I>(assembler, PC as u32, 20);
+        emit_store_register::<I>(assembler, PC as u32, 20);
 
         dynasm! { assembler
             ; .arch aarch64

@@ -1,7 +1,11 @@
 use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, memory::MemoryInterface, thumb::Undefined};
 
-use crate::{CACHEABLE_REGISTERS, Compile, emit_action, emit_call, guest};
+use crate::{
+    CACHEABLE_REGISTERS, Compile,
+    emit::{emit_action, emit_call},
+    guest,
+};
 
 impl Compile for Undefined {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {

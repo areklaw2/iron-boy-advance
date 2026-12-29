@@ -3,7 +3,11 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::Multiply, cpu::PC, memory::MemoryI
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, emit_store_flags_nz, guest};
+use crate::{
+    Compile,
+    emit::{cpsr::emit_store_flags_nz, emit_action, emit_call, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for Multiply {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -12,12 +16,12 @@ impl Compile for Multiply {
         let rs = self.rs() as u32;
         let rn = self.rn() as u32;
 
-        emit_register::<I>(assembler, rm, 20);
+        emit_load_register::<I>(assembler, rm, 20);
         if rm as usize == PC {
             dynasm! { assembler ; .arch aarch64 ; add w20, w20, #4 }
         }
 
-        emit_register::<I>(assembler, rs, 21);
+        emit_load_register::<I>(assembler, rs, 21);
         if rs as usize == PC {
             dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
         }
@@ -31,7 +35,7 @@ impl Compile for Multiply {
         emit_call(assembler, guest::multiplier_array_cycles::<I> as *const ());
 
         if self.accumulate() {
-            emit_register::<I>(assembler, rn, 22);
+            emit_load_register::<I>(assembler, rn, 22);
             if rn as usize == PC {
                 dynasm! { assembler ; .arch aarch64 ; add w22, w22, #4 }
             }
@@ -49,7 +53,7 @@ impl Compile for Multiply {
             emit_store_flags_nz::<I>(assembler);
         }
 
-        emit_set_register::<I>(assembler, rd, 20);
+        emit_store_register::<I>(assembler, rd, 20);
         dynasm! { assembler
             ; .arch aarch64
             ; mov x0, x19

@@ -1,0 +1,101 @@
+use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
+use ironboyadvance_arm7tdmi::{CpuAction, cpu::Arm7tdmiCpu, memory::MemoryInterface};
+
+pub(crate) mod cpsr;
+pub(crate) mod shift;
+
+pub(crate) const CARRY_REGISTER: u8 = 8;
+
+pub(crate) fn emit_prologue(assembler: &mut Assembler<Aarch64Relocation>) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; stp x24, x23, [sp, #-96]!
+        ; stp x22, x21, [sp, #16]
+        ; stp x20, x19, [sp, #32]
+        ; str x30, [sp, #48]
+        ; stp x26, x25, [sp, #64]
+        ; stp x28, x27, [sp, #80]
+        ; mov x19, x0
+    }
+}
+
+pub(crate) fn emit_epilogue(assembler: &mut Assembler<Aarch64Relocation>) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ldp x28, x27, [sp, #80]
+        ; ldp x26, x25, [sp, #64]
+        ; ldr x30, [sp, #48]
+        ; ldp x20, x19, [sp, #32]
+        ; ldp x22, x21, [sp, #16]
+        ; ldp x24, x23, [sp], #96
+        ; ret
+    }
+}
+
+pub(crate) fn emit_call(assembler: &mut Assembler<Aarch64Relocation>, target: *const ()) {
+    let address = target as usize;
+
+    let byte_0 = (address & 0xFFFF) as u32;
+    let byte_1 = ((address >> 16) & 0xFFFF) as u32;
+    let byte_2 = ((address >> 32) & 0xFFFF) as u32;
+    let byte_3 = ((address >> 48) & 0xFFFF) as u32;
+    // move address into x9 and then jump
+    dynasm! { assembler
+        ; .arch aarch64
+        ; movz x9, #byte_0
+        ; movk x9, #byte_1, lsl #16
+        ; movk x9, #byte_2, lsl #32
+        ; movk x9, #byte_3, lsl #48
+        ; blr x9 // jump to the address
+    }
+}
+
+pub(crate) fn emit_action(assembler: &mut Assembler<Aarch64Relocation>, action: CpuAction) {
+    match action {
+        CpuAction::PipelineFlush => dynasm! { assembler
+            ; .arch aarch64
+            ; movn w0, #0
+        },
+        CpuAction::Advance(access) => dynasm! { assembler
+            ; .arch aarch64
+            ; mov w0, #access as u32
+        },
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_immediate_32(assembler: &mut Assembler<Aarch64Relocation>, register: u8, value: u32) {
+    let low = value & 0xFFFF;
+    let high = (value >> 16) & 0xFFFF;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; movz W(register), #low
+        ; movk W(register), #high, lsl #16
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_load_register<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    guest_register: u32,
+    destination: u8,
+) {
+    let offset = Arm7tdmiCpu::<I>::general_register_offset(guest_register as usize) as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ldr W(destination), [x19, #offset]
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_store_register<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    guest_register: u32,
+    source: u8,
+) {
+    let offset = Arm7tdmiCpu::<I>::general_register_offset(guest_register as usize) as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; str W(source), [x19, #offset]
+    }
+}

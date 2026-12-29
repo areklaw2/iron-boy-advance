@@ -2,13 +2,16 @@ use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, cpu::SP, memory::MemoryInterface, thumb::AddOffsetToSp};
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_register, emit_set_register};
+use crate::{
+    Compile,
+    emit::{emit_action, emit_load_register, emit_store_register},
+};
 
 impl Compile for AddOffsetToSp {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
         let offset = (self.offset() * 4) as u32;
 
-        emit_register::<I>(assembler, SP as u32, 20);
+        emit_load_register::<I>(assembler, SP as u32, 20);
 
         match self.signed() {
             true => dynasm! { assembler
@@ -21,7 +24,7 @@ impl Compile for AddOffsetToSp {
             },
         }
 
-        emit_set_register::<I>(assembler, SP as u32, 20);
+        emit_store_register::<I>(assembler, SP as u32, 20);
 
         emit_action(
             assembler,

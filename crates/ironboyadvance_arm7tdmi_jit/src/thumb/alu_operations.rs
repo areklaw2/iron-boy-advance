@@ -5,8 +5,13 @@ use ironboyadvance_arm7tdmi::{
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    Compile, emit_action, emit_call, emit_load_flags, emit_register, emit_register_shift, emit_set_register,
-    emit_store_flags_nz, emit_store_flags_nzc, emit_store_flags_nzcv, guest,
+    Compile,
+    emit::{
+        cpsr::{emit_load_flags, emit_store_flags_nz, emit_store_flags_nzc, emit_store_flags_nzcv},
+        emit_action, emit_call, emit_load_register, emit_store_register,
+        shift::emit_register_shift,
+    },
+    guest,
 };
 
 impl Compile for AluOperations {
@@ -16,8 +21,8 @@ impl Compile for AluOperations {
         let rs = self.rs() as u32;
         let opcode: AluOperationsOpcode = self.opcode().into();
 
-        emit_register::<I>(assembler, rd, 20);
-        emit_register::<I>(assembler, rs, 21);
+        emit_load_register::<I>(assembler, rd, 20);
+        emit_load_register::<I>(assembler, rs, 21);
 
         if matches!(opcode, LSL | LSR | ASR | ROR) {
             dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
@@ -65,7 +70,7 @@ impl Compile for AluOperations {
         }
 
         if !matches!(opcode, TST | CMP | CMN) {
-            emit_set_register::<I>(assembler, rd, 20);
+            emit_store_register::<I>(assembler, rd, 20);
         }
 
         let access = match opcode {

@@ -3,7 +3,11 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::SingleDataSwap, cpu::PC, memory::M
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{
+    Compile,
+    emit::{emit_action, emit_call, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for SingleDataSwap {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -11,7 +15,7 @@ impl Compile for SingleDataSwap {
         let rn = self.rn() as u32;
         let rm = self.rm() as u32;
 
-        emit_register::<I>(assembler, rn, 20);
+        emit_load_register::<I>(assembler, rn, 20);
         if rn as usize == PC {
             dynasm! { assembler
                ; .arch aarch64
@@ -19,7 +23,7 @@ impl Compile for SingleDataSwap {
             }
         }
 
-        emit_register::<I>(assembler, rm, 21);
+        emit_load_register::<I>(assembler, rm, 21);
         if rm as usize == PC {
             dynasm! { assembler
                ; .arch aarch64
@@ -71,7 +75,7 @@ impl Compile for SingleDataSwap {
             ; mov x0, x19
         }
         emit_call(assembler, guest::idle_cycle::<I> as *const ());
-        emit_set_register::<I>(assembler, rd, 22);
+        emit_store_register::<I>(assembler, rd, 22);
 
         match rd as usize == PC {
             true => {

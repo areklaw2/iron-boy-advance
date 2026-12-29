@@ -5,7 +5,12 @@ use ironboyadvance_arm7tdmi::{
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    Compile, emit_action, emit_call, emit_register, emit_set_register, emit_set_state, emit_store_flags_nzcv, guest,
+    Compile,
+    emit::{
+        cpsr::{emit_store_flags_nzcv, emit_store_state},
+        emit_action, emit_call, emit_load_register, emit_store_register,
+    },
+    guest,
 };
 
 impl Compile for HiRegisterOperationsBranchExchange {
@@ -17,13 +22,13 @@ impl Compile for HiRegisterOperationsBranchExchange {
             true => self.hd() as u32 + 8,
             false => self.rd() as u32,
         };
-        emit_register::<I>(assembler, destination, 20);
+        emit_load_register::<I>(assembler, destination, 20);
 
         let source = match self.h2() {
             true => self.hs() as u32 + 8,
             false => self.rs() as u32,
         };
-        emit_register::<I>(assembler, source, 21);
+        emit_load_register::<I>(assembler, source, 21);
         if source as usize == PC {
             dynasm! { assembler
                 ; .arch aarch64
@@ -38,7 +43,7 @@ impl Compile for HiRegisterOperationsBranchExchange {
                 emit_store_flags_nzcv::<I>(assembler);
             }
             MOV => {}
-            BX => emit_set_state::<I>(assembler, 21),
+            BX => emit_store_state::<I>(assembler, 21),
         }
 
         let advance = CpuAction::Advance(AccessPattern::Instruction | AccessPattern::Sequential);
@@ -46,13 +51,13 @@ impl Compile for HiRegisterOperationsBranchExchange {
             (CMP, _) => emit_action(assembler, advance),
             (BX, _) | (ADD | MOV, PC) => {
                 dynasm!(assembler ; .arch aarch64 ; and w21, w21, #0xfffffffe);
-                emit_set_register::<I>(assembler, PC as u32, 21);
+                emit_store_register::<I>(assembler, PC as u32, 21);
                 dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
                 emit_call(assembler, guest::pipeline_flush::<I> as *const ());
                 emit_action(assembler, CpuAction::PipelineFlush);
             }
             (ADD | MOV, _) => {
-                emit_set_register::<I>(assembler, destination, 21);
+                emit_store_register::<I>(assembler, destination, 21);
                 emit_action(assembler, advance);
             }
         }

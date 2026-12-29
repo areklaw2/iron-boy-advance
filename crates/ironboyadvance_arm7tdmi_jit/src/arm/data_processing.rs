@@ -6,8 +6,13 @@ use ironboyadvance_arm7tdmi::{
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    BANKED_REGISTERS, Compile, emit_action, emit_call, emit_cpsr_carry, emit_immediate_32, emit_immediate_shift,
-    emit_load_flags, emit_register, emit_register_shift, emit_set_register, emit_store_flags_nzc, emit_store_flags_nzcv,
+    BANKED_REGISTERS, Compile,
+    emit::{
+        CARRY_REGISTER,
+        cpsr::{emit_load_carry, emit_load_flags, emit_store_flags_nzc, emit_store_flags_nzcv},
+        emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register,
+        shift::{emit_immediate_shift, emit_register_shift},
+    },
     guest,
 };
 
@@ -29,7 +34,7 @@ impl Compile for DataProcessing {
 
         let needs_carry = set_flags && matches!(opcode, AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN);
 
-        emit_register::<I>(assembler, rn, 20);
+        emit_load_register::<I>(assembler, rn, 20);
 
         match (is_immediate, shift_by) {
             (true, _) => match needs_carry {
@@ -37,31 +42,31 @@ impl Compile for DataProcessing {
                     emit_immediate_32(assembler, 11, immediate.rotate_right(rotate));
                 }
                 true if rotate == 0 => {
-                    emit_cpsr_carry::<I>(assembler, 8);
+                    emit_load_carry::<I>(assembler, CARRY_REGISTER);
                     emit_immediate_32(assembler, 11, immediate);
                 }
                 true => {
                     let value = immediate.rotate_right(rotate);
                     let carry = value >> 31;
                     emit_immediate_32(assembler, 11, value);
-                    emit_immediate_32(assembler, 8, carry);
+                    emit_immediate_32(assembler, CARRY_REGISTER, carry);
                 }
             },
             (false, ShiftBy::Immediate) => {
-                emit_register::<I>(assembler, rm, 21);
+                emit_load_register::<I>(assembler, rm, 21);
                 emit_immediate_shift::<I>(assembler, shift_type, 21, shift_amount, 11, needs_carry);
             }
             (false, ShiftBy::Register) => {
                 if rn as usize == PC {
                     dynasm! { assembler ; .arch aarch64 ; add w20, w20, #4 }
                 }
-                emit_register::<I>(assembler, rm, 21);
+                emit_load_register::<I>(assembler, rm, 21);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
                 }
                 emit_call(assembler, guest::idle_cycle::<I> as *const ());
-                emit_register::<I>(assembler, rs, 22);
+                emit_load_register::<I>(assembler, rs, 22);
                 if rm as usize == PC {
                     dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
                 }
@@ -131,7 +136,7 @@ impl Compile for DataProcessing {
         }
 
         if !matches!(opcode, TST | TEQ | CMP | CMN) {
-            emit_set_register::<I>(assembler, rd, 20);
+            emit_store_register::<I>(assembler, rd, 20);
         }
 
         match !matches!(opcode, TST | TEQ | CMP | CMN) && rd as usize == PC {

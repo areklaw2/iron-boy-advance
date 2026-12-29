@@ -3,7 +3,11 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::MultiplyLong, cpu::PC, memory::Mem
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, emit_store_flags_nz, guest};
+use crate::{
+    Compile,
+    emit::{cpsr::emit_store_flags_nz, emit_action, emit_call, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for MultiplyLong {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -12,12 +16,12 @@ impl Compile for MultiplyLong {
         let rm = self.rm() as u32;
         let rs = self.rs() as u32;
 
-        emit_register::<I>(assembler, rm, 20);
+        emit_load_register::<I>(assembler, rm, 20);
         if rm as usize == PC {
             dynasm! { assembler ; .arch aarch64 ; add w20, w20, #4 }
         }
 
-        emit_register::<I>(assembler, rs, 21);
+        emit_load_register::<I>(assembler, rs, 21);
         if rs as usize == PC {
             dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
         }
@@ -41,12 +45,12 @@ impl Compile for MultiplyLong {
         emit_call(assembler, guest::multiplier_array_cycles::<I> as *const ());
 
         if self.accumulate() {
-            emit_register::<I>(assembler, rd_lo, 22);
+            emit_load_register::<I>(assembler, rd_lo, 22);
             if rd_lo as usize == PC {
                 dynasm! { assembler ; .arch aarch64 ; add w22, w22, #4 }
             }
 
-            emit_register::<I>(assembler, rd_hi, 21);
+            emit_load_register::<I>(assembler, rd_hi, 21);
             if rd_hi as usize == PC {
                 dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
             }
@@ -70,8 +74,8 @@ impl Compile for MultiplyLong {
             emit_store_flags_nz::<I>(assembler);
         }
 
-        emit_set_register::<I>(assembler, rd_lo, 20);
-        emit_set_register::<I>(assembler, rd_hi, 21);
+        emit_store_register::<I>(assembler, rd_lo, 20);
+        emit_store_register::<I>(assembler, rd_hi, 21);
         dynasm! { assembler
             ; .arch aarch64
             ; mov x0, x19

@@ -1,7 +1,8 @@
 use crate::{
     CACHEABLE_REGISTERS, Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface,
-    MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT, emit_action, emit_call, emit_epilogue, emit_immediate_32,
-    emit_is_condition, emit_prologue, guest,
+    MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
+    emit::{cpsr::emit_is_condition, emit_action, emit_call, emit_epilogue, emit_immediate_32, emit_prologue},
+    guest,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -146,13 +147,13 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
     }
 
     let instruction_count = instructions.len();
-    for (i, (encoding, instruction)) in instructions.into_iter().enumerate() {
+    for (i, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
             dynasm! { assembler
                 ; .arch aarch64
                 ; mov x0, x19
             }
-            emit_immediate_32(assembler, 1, encoding);
+            emit_immediate_32(assembler, 1, *encoding);
             emit_call(assembler, guest::record_trace_line::<I> as *const ());
         }
 

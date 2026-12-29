@@ -8,7 +8,11 @@ use ironboyadvance_arm7tdmi::{
 
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{BANKED_REGISTERS, Compile, emit_action, emit_call, emit_immediate_32, emit_register, emit_set_register, guest};
+use crate::{
+    BANKED_REGISTERS, Compile,
+    emit::{emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for PsrTransfer {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -29,7 +33,7 @@ impl Compile for PsrTransfer {
                         emit_call(assembler, guest::spsr::<I> as *const ());
                     }
                 }
-                emit_set_register::<I>(assembler, rd, 0);
+                emit_store_register::<I>(assembler, rd, 0);
             }
             false => {
                 let forces_mode_bit = !is_spsr && mask & 0xFF != 0;
@@ -42,7 +46,7 @@ impl Compile for PsrTransfer {
                         emit_immediate_32(assembler, 20, operand);
                     }
                     false => {
-                        emit_register::<I>(assembler, rm, 20);
+                        emit_load_register::<I>(assembler, rm, 20);
                         if forces_mode_bit {
                             dynasm! { assembler
                                 ; .arch aarch64

@@ -4,7 +4,11 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::SingleDataTransfer, cpu::PC, memor
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
-    Compile, emit_action, emit_call, emit_immediate_32, emit_immediate_shift, emit_register, emit_set_register, guest,
+    Compile,
+    emit::{
+        emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register, shift::emit_immediate_shift,
+    },
+    guest,
 };
 
 impl Compile for SingleDataTransfer {
@@ -17,12 +21,12 @@ impl Compile for SingleDataTransfer {
         let byte = self.byte();
         let updates_base = self.write_back() || !pre_index;
 
-        emit_register::<I>(assembler, rn, 20);
+        emit_load_register::<I>(assembler, rn, 20);
 
         match self.is_immediate() {
             true => emit_immediate_32(assembler, 21, self.immediate()),
             false => {
-                emit_register::<I>(assembler, rm, 21);
+                emit_load_register::<I>(assembler, rm, 21);
                 emit_immediate_shift::<I>(assembler, self.shift_type(), 21, self.shift_amount(), 21, false);
             }
         }
@@ -71,10 +75,10 @@ impl Compile for SingleDataTransfer {
                     ; mov x0, x19
                 }
                 emit_call(assembler, guest::idle_cycle::<I> as *const ());
-                emit_set_register::<I>(assembler, rd, 22);
+                emit_store_register::<I>(assembler, rd, 22);
             }
             false => {
-                emit_register::<I>(assembler, rd, 22);
+                emit_load_register::<I>(assembler, rd, 22);
                 if rd as usize == PC {
                     dynasm! { assembler
                         ; .arch aarch64
@@ -155,10 +159,10 @@ fn emit_write_back<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocati
         }
     }
 
-    emit_register::<I>(assembler, rn, 20);
+    emit_load_register::<I>(assembler, rn, 20);
     dynasm! { assembler
         ; .arch aarch64
         ; add w20, w20, w21
     }
-    emit_set_register::<I>(assembler, rn, 20);
+    emit_store_register::<I>(assembler, rn, 20);
 }

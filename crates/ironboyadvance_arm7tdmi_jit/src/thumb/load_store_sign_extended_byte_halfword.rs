@@ -2,7 +2,11 @@ use dynasmrt::{Assembler, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, memory::MemoryInterface, thumb::LoadStoreSignExtendedByteHalfword};
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{
+    Compile,
+    emit::{emit_action, emit_call, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for LoadStoreSignExtendedByteHalfword {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -12,8 +16,8 @@ impl Compile for LoadStoreSignExtendedByteHalfword {
         let signed = self.signed();
         let halfword = self.halfword();
 
-        emit_register::<I>(assembler, ro, 20);
-        emit_register::<I>(assembler, rb, 21);
+        emit_load_register::<I>(assembler, ro, 20);
+        emit_load_register::<I>(assembler, rb, 21);
         dynasm! { assembler
             ; .arch aarch64
             ; add w20, w20, w21
@@ -21,7 +25,7 @@ impl Compile for LoadStoreSignExtendedByteHalfword {
 
         match (signed, halfword) {
             (false, false) => {
-                emit_register::<I>(assembler, rd, 2);
+                emit_load_register::<I>(assembler, rd, 2);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
@@ -38,7 +42,7 @@ impl Compile for LoadStoreSignExtendedByteHalfword {
                     ; mov w2, #0
                 }
                 emit_call(assembler, guest::load_rotated_16::<I> as *const ());
-                emit_set_register::<I>(assembler, rd, 0);
+                emit_store_register::<I>(assembler, rd, 0);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
@@ -53,7 +57,7 @@ impl Compile for LoadStoreSignExtendedByteHalfword {
                     ; mov w2, #0
                 }
                 emit_call(assembler, guest::load_signed_8::<I> as *const ());
-                emit_set_register::<I>(assembler, rd, 0);
+                emit_store_register::<I>(assembler, rd, 0);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
@@ -68,7 +72,7 @@ impl Compile for LoadStoreSignExtendedByteHalfword {
                     ; mov w2, #0
                 }
                 emit_call(assembler, guest::load_signed_16::<I> as *const ());
-                emit_set_register::<I>(assembler, rd, 0);
+                emit_store_register::<I>(assembler, rd, 0);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19

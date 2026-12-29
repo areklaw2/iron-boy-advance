@@ -1,7 +1,7 @@
 use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{arm::SoftwareInterrupt, memory::MemoryInterface};
 
-use crate::{CACHEABLE_REGISTERS, Compile, emit_call, guest};
+use crate::{CACHEABLE_REGISTERS, Compile, emit::emit_call, guest};
 
 impl Compile for SoftwareInterrupt {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {

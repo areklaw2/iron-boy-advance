@@ -2,7 +2,11 @@ use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, arm::BlockDataTransfer, cpu::PC, memory::MemoryInterface};
 use ironboyadvance_common::memory::AccessPattern;
 
-use crate::{BANKED_REGISTERS, Compile, emit_action, emit_call, emit_register, emit_set_register, guest};
+use crate::{
+    BANKED_REGISTERS, Compile,
+    emit::{emit_action, emit_call, emit_load_register, emit_store_register},
+    guest,
+};
 
 impl Compile for BlockDataTransfer {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
@@ -21,7 +25,7 @@ impl Compile for BlockDataTransfer {
         let mut pre_index = self.pre_index();
         let write_back = self.write_back();
 
-        emit_register::<I>(assembler, rn, 20);
+        emit_load_register::<I>(assembler, rn, 20);
 
         dynasm! { assembler
             ; .arch aarch64
@@ -83,10 +87,10 @@ impl Compile for BlockDataTransfer {
                         if rn as usize == PC && !transfer_pc {
                             flush = true;
                         }
-                        emit_set_register::<I>(assembler, rn, 21);
+                        emit_store_register::<I>(assembler, rn, 21);
                     }
 
-                    emit_set_register::<I>(assembler, register, 11);
+                    emit_store_register::<I>(assembler, register, 11);
 
                     if !pre_index {
                         dynasm! { assembler
@@ -129,7 +133,7 @@ impl Compile for BlockDataTransfer {
                             ; add w20, w20, #4
                         }
                     }
-                    emit_register::<I>(assembler, register, 11);
+                    emit_load_register::<I>(assembler, register, 11);
 
                     if register as usize == PC {
                         match write_back && rn as usize == PC {
@@ -153,7 +157,7 @@ impl Compile for BlockDataTransfer {
                         if rn as usize == PC {
                             flush = true;
                         }
-                        emit_set_register::<I>(assembler, rn, 21);
+                        emit_store_register::<I>(assembler, rn, 21);
                     }
 
                     if !pre_index {

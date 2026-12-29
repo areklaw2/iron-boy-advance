@@ -3,7 +3,9 @@ use ironboyadvance_arm7tdmi::{CpuAction, cpu::PC, memory::MemoryInterface, thumb
 use ironboyadvance_common::{bits::SignExtend, memory::AccessPattern};
 
 use crate::{
-    Compile, emit_action, emit_call, emit_immediate_32, emit_is_condition, emit_register, emit_set_register, guest,
+    Compile,
+    emit::{cpsr::emit_is_condition, emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register},
+    guest,
 };
 
 impl Compile for ConditionalBranch {
@@ -23,14 +25,14 @@ impl Compile for ConditionalBranch {
             ; => branch
         }
 
-        emit_register::<I>(assembler, PC as u32, 20);
+        emit_load_register::<I>(assembler, PC as u32, 20);
 
         emit_immediate_32(assembler, 10, offset);
         dynasm! { assembler
             ; .arch aarch64
             ; add w20, w20, w10
         }
-        emit_set_register::<I>(assembler, PC as u32, 20);
+        emit_store_register::<I>(assembler, PC as u32, 20);
         dynasm! { assembler
             ; .arch aarch64
             ; mov x0, x19
