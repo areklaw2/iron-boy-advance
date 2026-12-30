@@ -1,21 +1,21 @@
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{
-    CpuAction,
-    arm::PsrTransfer,
-    cpu::{Arm7tdmiCpu, PC},
-    memory::MemoryInterface,
-};
+use ironboyadvance_arm7tdmi::{CpuAction, arm::PsrTransfer, cpu::PC, memory::MemoryInterface};
 
 use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     BANKED_REGISTERS, Compile,
-    emit::{emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register},
+    emit::{
+        CPSR_REGISTER,
+        cpsr::{emit_load_cpsr, emit_store_cpsr},
+        emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register,
+    },
     guest,
     register_cache::RegisterCache,
 };
 
 impl Compile for PsrTransfer {
+    #[allow(clippy::useless_conversion)]
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let rd = self.rd() as u32;
         let rm = self.rm() as u32;
@@ -23,14 +23,14 @@ impl Compile for PsrTransfer {
         let mask = self.psr_mask();
         let rotate = self.rotate() * 2;
         let immediate = self.immediate();
-        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
 
         match self.is_mrs() {
             true => {
                 match is_spsr {
-                    false => dynasm!(assembler ; .arch aarch64 ; ldr w0, [x19, #cpsr_offset]),
+                    false => dynasm!(assembler ; .arch aarch64 ; mov w0, W(CPSR_REGISTER)),
                     true => {
                         dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
+                        emit_store_cpsr::<I>(assembler);
                         emit_call(assembler, guest::spsr::<I> as *const ());
                     }
                 }
@@ -70,13 +70,13 @@ impl Compile for PsrTransfer {
                             ; .arch aarch64
                             ; cmp w0, #16 // User Mode
                             ; csel w21, w22, w21, eq
-                            ; ldr w0, [x19, #cpsr_offset]
-                            ; bic w0, w0, w21
+                            ; bic w0, W(CPSR_REGISTER), w21
                             ; and w1, w20, w21
                             ; orr w1, w0, w1
                             ; mov x0, x19
                         }
                         emit_call(assembler, guest::set_cpsr::<I> as *const ());
+                        emit_load_cpsr::<I>(assembler);
                     }
                     true => {
                         emit_immediate_32(assembler, 21, mask);
@@ -89,6 +89,7 @@ impl Compile for PsrTransfer {
                             ; b.eq >skip
                             ; mov x0, x19
                         }
+                        emit_store_cpsr::<I>(assembler);
                         emit_call(assembler, guest::spsr::<I> as *const ());
                         dynasm! { assembler
                             ; .arch aarch64

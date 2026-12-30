@@ -28,7 +28,7 @@ impl Compile for SingleDataTransfer {
             true => emit_immediate_32(assembler, 21, self.immediate()),
             false => {
                 emit_read_register::<I>(assembler, rm, 21, register_cache);
-                emit_immediate_shift::<I>(assembler, self.shift_type(), 21, self.shift_amount(), 21, false);
+                emit_immediate_shift(assembler, self.shift_type(), 21, self.shift_amount(), 21, false);
             }
         }
 

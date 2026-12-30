@@ -41,7 +41,7 @@ impl Compile for HiRegisterOperationsBranchExchange {
             ADD => dynasm!(assembler ; .arch aarch64 ; add w21, w20, w21),
             CMP => {
                 dynasm!(assembler ; .arch aarch64 ; cmp w20, w21);
-                emit_store_flags_nzcv::<I>(assembler);
+                emit_store_flags_nzcv(assembler);
             }
             MOV => {}
             BX => emit_store_state::<I>(assembler, 21),

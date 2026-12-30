@@ -3,7 +3,10 @@ use ironboyadvance_arm7tdmi::{CpuAction, memory::MemoryInterface, thumb::Undefin
 
 use crate::{
     CACHEABLE_REGISTERS, Compile,
-    emit::{emit_action, emit_call},
+    emit::{
+        cpsr::{emit_load_cpsr, emit_store_cpsr},
+        emit_action, emit_call,
+    },
     guest,
     register_cache::RegisterCache,
 };
@@ -14,7 +17,9 @@ impl Compile for Undefined {
             ; .arch aarch64
             ; mov x0, x19
         }
+        emit_store_cpsr::<I>(assembler);
         emit_call(assembler, guest::undefined_exception::<I> as *const ());
+        emit_load_cpsr::<I>(assembler);
         emit_action(assembler, CpuAction::PipelineFlush);
     }
 

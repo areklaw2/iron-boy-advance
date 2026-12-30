@@ -72,7 +72,7 @@ impl Compile for MultiplyLong {
         }
         if self.sets_flags() {
             dynasm!(assembler ; .arch aarch64 ; tst x20, x20);
-            emit_store_flags_nz::<I>(assembler);
+            emit_store_flags_nz(assembler);
         }
 
         emit_write_register::<I>(assembler, rd_lo, 20, register_cache);

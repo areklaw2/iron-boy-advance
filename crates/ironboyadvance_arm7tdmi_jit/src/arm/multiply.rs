@@ -51,7 +51,7 @@ impl Compile for Multiply {
 
         if self.sets_flags() {
             dynasm!(assembler ; .arch aarch64 ; tst w20, w20);
-            emit_store_flags_nz::<I>(assembler);
+            emit_store_flags_nz(assembler);
         }
 
         emit_write_register::<I>(assembler, rd, 20, register_cache);

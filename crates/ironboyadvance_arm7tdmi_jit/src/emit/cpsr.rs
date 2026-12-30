@@ -1,86 +1,88 @@
 use dynasmrt::{Assembler, DynamicLabel, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{Condition, cpu::Arm7tdmiCpu, memory::MemoryInterface};
 
-use crate::emit::CARRY_REGISTER;
+use crate::emit::{CARRY_REGISTER, CPSR_REGISTER};
 
 const NZCV: u32 = 0x5A10;
 
 #[allow(clippy::useless_conversion)]
-pub(crate) fn emit_load_carry<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>, destination: u8) {
+pub(crate) fn emit_load_cpsr<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
     let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
     dynasm! { assembler
         ; .arch aarch64
-        ; ldr W(destination), [x19, #cpsr_offset]
-        ; ubfx W(destination), W(destination), #29, #1
-    }
-}
-
-pub(crate) fn emit_load_flags<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
-    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
-    dynasm! { assembler
-        ; .arch aarch64
-        ; ldr w1, [x19, #cpsr_offset]
-        ; and w1, w1, #0xF000_0000
-        ; msr #NZCV, x1
-    }
-}
-
-pub(crate) fn emit_store_flags_nzcv<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
-    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
-    dynasm! { assembler
-        ; .arch aarch64
-        ; mrs x1, #NZCV
-        ; lsr w1, w1, #24
-        ; strb w1, [x19, #cpsr_offset + 3]
+        ; ldr W(CPSR_REGISTER), [x19, #cpsr_offset]
     }
 }
 
 #[allow(clippy::useless_conversion)]
-pub(crate) fn emit_store_flags_nzc<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
+pub(crate) fn emit_store_cpsr<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
     let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
     dynasm! { assembler
         ; .arch aarch64
-        ; mrs x1, #NZCV
-        ; lsr w1, w1, #24
-        ; ldrb w2, [x19, #cpsr_offset + 3]
-        ; and w2, w2, #0x10
-        ; orr w1, w1, w2
-        ; orr w1, w1, W(CARRY_REGISTER), lsl #5
-        ; strb w1, [x19, #cpsr_offset + 3]
+        ; str W(CPSR_REGISTER), [x19, #cpsr_offset]
     }
 }
 
-pub(crate) fn emit_store_flags_nz<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
-    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_load_carry(assembler: &mut Assembler<Aarch64Relocation>, destination: u8) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ubfx W(destination), W(CPSR_REGISTER), #29, #1
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_load_flags(assembler: &mut Assembler<Aarch64Relocation>) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; and w1, W(CPSR_REGISTER), #0xF000_0000
+        ; msr #NZCV, x1
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_store_flags_nzcv(assembler: &mut Assembler<Aarch64Relocation>) {
     dynasm! { assembler
         ; .arch aarch64
         ; mrs x1, #NZCV
-        ; lsr w1, w1, #24
-        ; ldrb w2, [x19, #cpsr_offset + 3]
-        ; and w2, w2, #0x30
-        ; orr w1, w1, w2
-        ; strb w1, [x19, #cpsr_offset + 3]
+        ; lsr w1, w1, #28
+        ; bfi W(CPSR_REGISTER), w1, #28, #4
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_store_flags_nzc(assembler: &mut Assembler<Aarch64Relocation>) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mrs x1, #NZCV
+        ; lsr w1, w1, #30
+        ; bfi W(CPSR_REGISTER), w1, #30, #2
+        ; bfi W(CPSR_REGISTER), W(CARRY_REGISTER), #29, #1
+    }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_store_flags_nz(assembler: &mut Assembler<Aarch64Relocation>) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mrs x1, #NZCV
+        ; lsr w1, w1, #30
+        ; bfi W(CPSR_REGISTER), w1, #30, #2
     }
 }
 
 #[allow(clippy::useless_conversion)]
 pub(crate) fn emit_store_state<I: MemoryInterface>(assembler: &mut Assembler<Aarch64Relocation>, target: u8) {
-    let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
     dynasm! { assembler
         ; .arch aarch64
-        ; ldr w1, [x19, #cpsr_offset]
-        ; bfi w1, W(target), #5, #1
-        ; str w1, [x19, #cpsr_offset]
+        ; bfi W(CPSR_REGISTER), W(target), #5, #1
     }
+    emit_store_cpsr::<I>(assembler);
 }
 
-pub(crate) fn emit_is_condition<I: MemoryInterface>(
-    assembler: &mut Assembler<Aarch64Relocation>,
-    condition: Condition,
-    label: DynamicLabel,
-) {
+pub(crate) fn emit_is_condition(assembler: &mut Assembler<Aarch64Relocation>, condition: Condition, label: DynamicLabel) {
     use Condition::*;
-    emit_load_flags::<I>(assembler);
+    emit_load_flags(assembler);
 
     match condition {
         EQ => dynasm!(assembler ; .arch aarch64 ; b.eq => label),

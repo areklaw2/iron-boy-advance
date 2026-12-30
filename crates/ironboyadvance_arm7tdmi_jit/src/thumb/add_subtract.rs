@@ -25,7 +25,7 @@ impl Compile for AddSubtract {
             true => dynasm!(assembler ; .arch aarch64 ; subs w0, w20, w21),
             false => dynasm!(assembler ; .arch aarch64 ; adds w0, w20, w21),
         }
-        emit_store_flags_nzcv::<I>(assembler);
+        emit_store_flags_nzcv(assembler);
         emit_write_register::<I>(assembler, rd, 0, register_cache);
         emit_action(
             assembler,

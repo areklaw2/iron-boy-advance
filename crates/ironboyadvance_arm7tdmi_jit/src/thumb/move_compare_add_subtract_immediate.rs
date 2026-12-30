@@ -30,8 +30,8 @@ impl Compile for MoveCompareAddSubtractImmediate {
         }
 
         match opcode {
-            MOV => emit_store_flags_nz::<I>(assembler),
-            CMP | ADD | SUB => emit_store_flags_nzcv::<I>(assembler),
+            MOV => emit_store_flags_nz(assembler),
+            CMP | ADD | SUB => emit_store_flags_nzcv(assembler),
         }
 
         if opcode != CMP {

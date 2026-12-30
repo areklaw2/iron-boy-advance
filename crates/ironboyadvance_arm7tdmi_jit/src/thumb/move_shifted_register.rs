@@ -16,9 +16,9 @@ impl Compile for MoveShiftedRegister {
         let shift_type = ShiftType::from(self.opcode());
 
         emit_read_register::<I>(assembler, rs, 20, register_cache);
-        emit_immediate_shift::<I>(assembler, shift_type, 20, offset, 21, true);
+        emit_immediate_shift(assembler, shift_type, 20, offset, 21, true);
         dynasm!(assembler ; .arch aarch64 ; tst w21, w21);
-        emit_store_flags_nzc::<I>(assembler);
+        emit_store_flags_nzc(assembler);
         emit_write_register::<I>(assembler, rd, 21, register_cache);
 
         emit_action(

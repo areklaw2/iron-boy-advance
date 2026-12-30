@@ -8,7 +8,7 @@ struct CachedRegister {
 
 #[derive(Default)]
 pub struct RegisterCache {
-    slots: [Option<CachedRegister>; 6],
+    slots: [Option<CachedRegister>; 5],
 }
 
 impl RegisterCache {

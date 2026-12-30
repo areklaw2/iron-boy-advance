@@ -9,7 +9,9 @@ use crate::{
     BANKED_REGISTERS, Compile,
     emit::{
         CARRY_REGISTER,
-        cpsr::{emit_load_carry, emit_load_flags, emit_store_flags_nzc, emit_store_flags_nzcv},
+        cpsr::{
+            emit_load_carry, emit_load_cpsr, emit_load_flags, emit_store_cpsr, emit_store_flags_nzc, emit_store_flags_nzcv,
+        },
         emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register,
         shift::{emit_immediate_shift, emit_register_shift},
     },
@@ -43,7 +45,7 @@ impl Compile for DataProcessing {
                     emit_immediate_32(assembler, 11, immediate.rotate_right(rotate));
                 }
                 true if rotate == 0 => {
-                    emit_load_carry::<I>(assembler, CARRY_REGISTER);
+                    emit_load_carry(assembler, CARRY_REGISTER);
                     emit_immediate_32(assembler, 11, immediate);
                 }
                 true => {
@@ -55,7 +57,7 @@ impl Compile for DataProcessing {
             },
             (false, ShiftBy::Immediate) => {
                 emit_read_register::<I>(assembler, rm, 21, register_cache);
-                emit_immediate_shift::<I>(assembler, shift_type, 21, shift_amount, 11, needs_carry);
+                emit_immediate_shift(assembler, shift_type, 21, shift_amount, 11, needs_carry);
             }
             (false, ShiftBy::Register) => {
                 if rn as usize == PC {
@@ -72,12 +74,12 @@ impl Compile for DataProcessing {
                     dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
                 }
 
-                emit_register_shift::<I>(assembler, shift_type, 21, 22, 11, needs_carry);
+                emit_register_shift(assembler, shift_type, 21, 22, 11, needs_carry);
             }
         }
 
         if matches!(opcode, ADC | SBC | RSC) {
-            emit_load_flags::<I>(assembler);
+            emit_load_flags(assembler);
         }
 
         match opcode {
@@ -115,10 +117,10 @@ impl Compile for DataProcessing {
 
         if set_flags {
             match opcode {
-                ADD | SUB | RSB | CMP | CMN | ADC | SBC | RSC => emit_store_flags_nzcv::<I>(assembler),
+                ADD | SUB | RSB | CMP | CMN | ADC | SBC | RSC => emit_store_flags_nzcv(assembler),
                 AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN => {
                     dynasm!(assembler ; .arch aarch64 ; tst w0, w0);
-                    emit_store_flags_nzc::<I>(assembler);
+                    emit_store_flags_nzc(assembler);
                 }
             }
         }
@@ -133,7 +135,9 @@ impl Compile for DataProcessing {
                 ; .arch aarch64
                 ; mov x0, x19
             }
-            emit_call(assembler, guest::set_cpsr_to_spsr::<I> as *const ())
+            emit_store_cpsr::<I>(assembler);
+            emit_call(assembler, guest::set_cpsr_to_spsr::<I> as *const ());
+            emit_load_cpsr::<I>(assembler);
         }
 
         if !matches!(opcode, TST | TEQ | CMP | CMN) {

@@ -4,7 +4,10 @@ use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     BANKED_REGISTERS, Compile,
-    emit::{emit_action, emit_call, emit_read_register, emit_write_register},
+    emit::{
+        cpsr::{emit_load_cpsr, emit_store_cpsr},
+        emit_action, emit_call, emit_read_register, emit_write_register,
+    },
     guest,
     register_cache::RegisterCache,
 };
@@ -38,7 +41,9 @@ impl Compile for BlockDataTransfer {
                 ; .arch aarch64
                 ; mov x0, x19
             }
+            emit_store_cpsr::<I>(assembler);
             emit_call(assembler, guest::enter_user_mode::<I> as *const ());
+            emit_load_cpsr::<I>(assembler);
             dynasm! { assembler
                 ; .arch aarch64
                 ; mov w22, w0
@@ -115,7 +120,9 @@ impl Compile for BlockDataTransfer {
                             ; .arch aarch64
                             ; mov x0, x19
                         }
+                        emit_store_cpsr::<I>(assembler);
                         emit_call(assembler, guest::set_cpsr_to_spsr::<I> as *const ());
+                        emit_load_cpsr::<I>(assembler);
                     }
 
                     dynasm! { assembler
@@ -188,7 +195,9 @@ impl Compile for BlockDataTransfer {
                 ; mov x0, x19
                 ; mov w1, w22
             }
+            emit_store_cpsr::<I>(assembler);
             emit_call(assembler, guest::set_cpsr_mode::<I> as *const ());
+            emit_load_cpsr::<I>(assembler);
         }
 
         emit_action(assembler, action);

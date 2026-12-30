@@ -15,7 +15,7 @@ impl Compile for ConditionalBranch {
         let offset = (self.offset().sign_extend(8) << 1) as u32;
 
         let branch = assembler.new_dynamic_label();
-        emit_is_condition::<I>(assembler, condition, branch);
+        emit_is_condition(assembler, condition, branch);
         emit_action(
             assembler,
             CpuAction::Advance(AccessPattern::Instruction | AccessPattern::Sequential),

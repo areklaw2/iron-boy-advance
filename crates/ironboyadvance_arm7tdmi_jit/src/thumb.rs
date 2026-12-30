@@ -1,7 +1,11 @@
 use crate::{
     CACHEABLE_REGISTERS, Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface,
     MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
-    emit::{emit_call, emit_epilogue, emit_immediate_32, emit_prologue, emit_store_all_dirty_registers},
+    emit::{
+        CPSR_REGISTER,
+        cpsr::{emit_load_cpsr, emit_store_cpsr},
+        emit_call, emit_epilogue, emit_immediate_32, emit_prologue, emit_store_all_dirty_registers,
+    },
     guest,
     register_cache::RegisterCache,
 };
@@ -106,6 +110,7 @@ impl Compile for ThumbInstruction {
     }
 }
 
+#[allow(clippy::useless_conversion)]
 pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
     assembler: &mut Assembler<Aarch64Relocation>,
     cpu: &mut Arm7tdmiCpu<I>,
@@ -114,6 +119,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
 ) -> CompiledBlock {
     let start = assembler.offset();
     emit_prologue(assembler);
+    emit_load_cpsr::<I>(assembler);
 
     let start_address = address;
     let mut address = address;
@@ -145,6 +151,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
     let mut register_cache = RegisterCache::default();
     for (i, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
+            emit_store_cpsr::<I>(assembler);
             emit_store_all_dirty_registers::<I>(assembler, &register_cache);
             dynasm! { assembler
                 ; .arch aarch64
@@ -166,15 +173,13 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
         }
 
         let exit_flags_offset = (Arm7tdmiCpu::<I>::bus_offset() + I::block_exit_flags_offset()) as u32;
-        let cpsr_offset = Arm7tdmiCpu::<I>::cpsr_offset() as u32;
         dynasm! { assembler
             ; .arch aarch64
             ; ldrb w0, [x19, #exit_flags_offset]
             ; tst w0, #1 << OVERWRITE_PENDING_BIT | 1 << HALTED_BIT
             ; b.ne >store_and_exit
             ; tbz w0, #INTERRUPT_PENDING_BIT, >continue_block
-            ; ldr w1, [x19, #cpsr_offset]
-            ; tbnz w1, #IRQ_DISABLE_BIT, >continue_block
+            ; tbnz W(CPSR_REGISTER), #IRQ_DISABLE_BIT, >continue_block
             ; store_and_exit:
         }
         emit_store_all_dirty_registers::<I>(assembler, &register_cache);
@@ -198,6 +203,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
         ; block_exit:
         ; mov w0, w20
     }
+    emit_store_cpsr::<I>(assembler);
     emit_epilogue(assembler);
 
     assembler.commit().expect("failed to commit compiled code");

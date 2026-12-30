@@ -7,6 +7,7 @@ pub(crate) mod cpsr;
 pub(crate) mod shift;
 
 pub(crate) const CARRY_REGISTER: u8 = 8;
+pub(crate) const CPSR_REGISTER: u8 = 28;
 
 pub(crate) fn emit_prologue(assembler: &mut Assembler<Aarch64Relocation>) {
     dynasm! { assembler

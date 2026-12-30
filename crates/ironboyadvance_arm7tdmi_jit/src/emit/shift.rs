@@ -1,10 +1,10 @@
 use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{barrel_shifter::ShiftType, memory::MemoryInterface};
+use ironboyadvance_arm7tdmi::barrel_shifter::ShiftType;
 
 use crate::emit::{CARRY_REGISTER, cpsr::emit_load_carry, emit_immediate_32};
 
 #[allow(clippy::useless_conversion)]
-pub(crate) fn emit_immediate_shift<I: MemoryInterface>(
+pub(crate) fn emit_immediate_shift(
     assembler: &mut Assembler<Aarch64Relocation>,
     shift_type: ShiftType,
     value_register: u8,
@@ -48,7 +48,7 @@ pub(crate) fn emit_immediate_shift<I: MemoryInterface>(
         }
         (ROR, 0) => {
             // RRX: (value >> 1) | (cpsr_carry << 31)
-            emit_load_carry::<I>(assembler, 1);
+            emit_load_carry(assembler, 1);
             dynasm!(assembler ; .arch aarch64 ; extr W(destination), w1, W(value_register), #1);
             Some(0)
         }
@@ -61,13 +61,13 @@ pub(crate) fn emit_immediate_shift<I: MemoryInterface>(
     if needs_carry {
         match carry_bit {
             Some(bit) => dynasm!(assembler ; .arch aarch64 ; ubfm W(CARRY_REGISTER), W(value_register), #bit, #bit),
-            None => emit_load_carry::<I>(assembler, CARRY_REGISTER),
+            None => emit_load_carry(assembler, CARRY_REGISTER),
         }
     }
 }
 
 #[allow(clippy::useless_conversion)]
-pub(crate) fn emit_register_shift<I: MemoryInterface>(
+pub(crate) fn emit_register_shift(
     assembler: &mut Assembler<Aarch64Relocation>,
     shift_type: ShiftType,
     value_register: u8,
@@ -113,7 +113,7 @@ pub(crate) fn emit_register_shift<I: MemoryInterface>(
     }
 
     if needs_carry {
-        emit_load_carry::<I>(assembler, 2);
+        emit_load_carry(assembler, 2);
         dynasm! { assembler
             ; .arch aarch64
             ; cmp w1, #0

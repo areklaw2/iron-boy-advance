@@ -40,17 +40,17 @@ impl Compile for AluOperations {
             CMN => dynasm!(assembler ; .arch aarch64 ; adds w20, w20, w21),
             NEG => dynasm!(assembler ; .arch aarch64 ; negs w20, w21),
             ADC => {
-                emit_load_flags::<I>(assembler);
+                emit_load_flags(assembler);
                 dynasm!(assembler ; .arch aarch64 ; adcs w20, w20, w21);
             }
             SBC => {
-                emit_load_flags::<I>(assembler);
+                emit_load_flags(assembler);
                 dynasm!(assembler ; .arch aarch64 ; sbcs w20, w20, w21);
             }
-            LSL => emit_register_shift::<I>(assembler, ShiftType::LSL, 20, 21, 20, true),
-            LSR => emit_register_shift::<I>(assembler, ShiftType::LSR, 20, 21, 20, true),
-            ASR => emit_register_shift::<I>(assembler, ShiftType::ASR, 20, 21, 20, true),
-            ROR => emit_register_shift::<I>(assembler, ShiftType::ROR, 20, 21, 20, true),
+            LSL => emit_register_shift(assembler, ShiftType::LSL, 20, 21, 20, true),
+            LSR => emit_register_shift(assembler, ShiftType::LSR, 20, 21, 20, true),
+            ASR => emit_register_shift(assembler, ShiftType::ASR, 20, 21, 20, true),
+            ROR => emit_register_shift(assembler, ShiftType::ROR, 20, 21, 20, true),
             MUL => {
                 dynasm!(assembler ; .arch aarch64 ; mov x0, x19 ; mov w1, w20);
                 emit_call(assembler, guest::multiplier_array_cycles::<I> as *const ());
@@ -59,14 +59,14 @@ impl Compile for AluOperations {
         }
 
         match opcode {
-            ADC | SBC | NEG | CMP | CMN => emit_store_flags_nzcv::<I>(assembler),
+            ADC | SBC | NEG | CMP | CMN => emit_store_flags_nzcv(assembler),
             LSL | LSR | ASR | ROR => {
                 dynasm!(assembler ; .arch aarch64 ; tst w20, w20);
-                emit_store_flags_nzc::<I>(assembler);
+                emit_store_flags_nzc(assembler);
             }
             AND | EOR | TST | ORR | BIC | MVN | MUL => {
                 dynasm!(assembler ; .arch aarch64 ; tst w20, w20);
-                emit_store_flags_nz::<I>(assembler);
+                emit_store_flags_nz(assembler);
             }
         }
 
