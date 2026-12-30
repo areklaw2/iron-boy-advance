@@ -4,12 +4,13 @@ use ironboyadvance_common::{bits::SignExtend, memory::AccessPattern};
 
 use crate::{
     Compile,
-    emit::{cpsr::emit_is_condition, emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register},
+    emit::{cpsr::emit_is_condition, emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register},
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for ConditionalBranch {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let condition = self.cond();
         let offset = (self.offset().sign_extend(8) << 1) as u32;
 
@@ -25,14 +26,14 @@ impl Compile for ConditionalBranch {
             ; => branch
         }
 
-        emit_load_register::<I>(assembler, PC as u32, 20);
+        emit_read_register::<I>(assembler, PC as u32, 20, register_cache);
 
         emit_immediate_32(assembler, 10, offset);
         dynasm! { assembler
             ; .arch aarch64
             ; add w20, w20, w10
         }
-        emit_store_register::<I>(assembler, PC as u32, 20);
+        emit_write_register::<I>(assembler, PC as u32, 20, register_cache);
         dynasm! { assembler
             ; .arch aarch64
             ; mov x0, x19

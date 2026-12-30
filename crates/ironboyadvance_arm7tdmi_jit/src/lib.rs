@@ -3,12 +3,13 @@ use ironboyadvance_arm7tdmi::{CpuAction, CpuState, ExecutionStrategy, cpu::Arm7t
 use rustc_hash::FxHashMap;
 use thiserror::Error;
 
-use crate::{arm::compile_arm_block, thumb::compile_thumb_block};
-pub use crate::{arm::decode_arm, thumb::decode_thumb};
+use crate::{arm::compile_arm_block, emit::emit_load_register, thumb::compile_thumb_block};
+pub use crate::{arm::decode_arm, register_cache::RegisterCache, thumb::decode_thumb};
 
 mod arm;
 mod emit;
 mod guest;
+mod register_cache;
 mod testing;
 mod thumb;
 
@@ -36,15 +37,45 @@ pub(crate) struct CompiledBlock {
 }
 
 pub trait Compile {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>)
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache)
     where
         Self: Sized;
-
     fn ends_block(&self) -> bool;
     fn registers_read(&self) -> u16;
     fn registers_written(&self) -> u16;
-    fn registers_uncached(&self) -> u16 {
+    fn registers_accessed_by_helper(&self) -> u16 {
         0
+    }
+    fn update_register_cache<I: MemoryInterface>(
+        &self,
+        assembler: &mut Assembler<Aarch64Relocation>,
+        register_cache: &mut RegisterCache,
+    ) where
+        Self: Sized,
+    {
+        let helper_registers = self.registers_accessed_by_helper();
+        for guest_register in 0..15 {
+            if helper_registers & (1 << guest_register) != 0 {
+                register_cache.remove(guest_register);
+            }
+        }
+
+        let registers_to_cache = (self.registers_read() | self.registers_written()) & !helper_registers;
+        for guest_register in 0..15 {
+            if registers_to_cache & (1 << guest_register) != 0 && register_cache.host_register(guest_register).is_none() {
+                let Some(host_register) = register_cache.add(guest_register) else {
+                    continue;
+                };
+                emit_load_register::<I>(assembler, guest_register, host_register);
+            }
+        }
+
+        let changed_registers = self.registers_written() & !helper_registers;
+        for guest_register in 0..15 {
+            if changed_registers & (1 << guest_register) != 0 {
+                register_cache.mark_changed(guest_register);
+            }
+        }
     }
 }
 

@@ -8,18 +8,19 @@ use crate::{
     Compile,
     emit::{
         cpsr::{emit_store_flags_nz, emit_store_flags_nzcv},
-        emit_action, emit_load_register, emit_store_register,
+        emit_action, emit_read_register, emit_write_register,
     },
+    register_cache::RegisterCache,
 };
 
 impl Compile for MoveCompareAddSubtractImmediate {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         use MovCmpAddSubImmediateOpcode::*;
         let rd = self.rd() as u32;
         let offset = self.offset() as u32;
         let opcode: MovCmpAddSubImmediateOpcode = self.opcode().into();
 
-        emit_load_register::<I>(assembler, rd, 20);
+        emit_read_register::<I>(assembler, rd, 20, register_cache);
 
         match opcode {
             MOV => dynasm!(assembler ; .arch aarch64 ; mov w0, #offset ; tst w0, w0),
@@ -34,7 +35,7 @@ impl Compile for MoveCompareAddSubtractImmediate {
         }
 
         if opcode != CMP {
-            emit_store_register::<I>(assembler, rd, 0);
+            emit_write_register::<I>(assembler, rd, 0, register_cache);
         }
 
         emit_action(

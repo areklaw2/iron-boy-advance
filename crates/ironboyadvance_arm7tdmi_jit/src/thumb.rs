@@ -3,6 +3,7 @@ use crate::{
     MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
     emit::{emit_call, emit_epilogue, emit_immediate_32, emit_prologue},
     guest,
+    register_cache::RegisterCache,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -63,28 +64,28 @@ fn inner_instruction(instruction: &ThumbInstruction) -> &dyn Compile {
 }
 
 impl Compile for ThumbInstruction {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         match self {
-            Self::MoveShiftedRegister(i) => i.compile::<I>(assembler),
-            Self::AddSubtract(i) => i.compile::<I>(assembler),
-            Self::MoveCompareAddSubtractImmediate(i) => i.compile::<I>(assembler),
-            Self::AluOperations(i) => i.compile::<I>(assembler),
-            Self::HiRegisterOperationsBranchExchange(i) => i.compile::<I>(assembler),
-            Self::PcRelativeLoad(i) => i.compile::<I>(assembler),
-            Self::LoadStoreRegisterOffset(i) => i.compile::<I>(assembler),
-            Self::LoadStoreSignExtendedByteHalfword(i) => i.compile::<I>(assembler),
-            Self::LoadStoreImmediateOffset(i) => i.compile::<I>(assembler),
-            Self::LoadStoreHalfword(i) => i.compile::<I>(assembler),
-            Self::SpRelativeLoadStore(i) => i.compile::<I>(assembler),
-            Self::LoadAddress(i) => i.compile::<I>(assembler),
-            Self::AddOffsetToSp(i) => i.compile::<I>(assembler),
-            Self::PushPopRegisters(i) => i.compile::<I>(assembler),
-            Self::MultipleLoadStore(i) => i.compile::<I>(assembler),
-            Self::ConditionalBranch(i) => i.compile::<I>(assembler),
-            Self::SoftwareInterrupt(i) => i.compile::<I>(assembler),
-            Self::UnconditionalBranch(i) => i.compile::<I>(assembler),
-            Self::LongBranchWithLink(i) => i.compile::<I>(assembler),
-            Self::Undefined(i) => i.compile::<I>(assembler),
+            Self::MoveShiftedRegister(i) => i.compile::<I>(assembler, register_cache),
+            Self::AddSubtract(i) => i.compile::<I>(assembler, register_cache),
+            Self::MoveCompareAddSubtractImmediate(i) => i.compile::<I>(assembler, register_cache),
+            Self::AluOperations(i) => i.compile::<I>(assembler, register_cache),
+            Self::HiRegisterOperationsBranchExchange(i) => i.compile::<I>(assembler, register_cache),
+            Self::PcRelativeLoad(i) => i.compile::<I>(assembler, register_cache),
+            Self::LoadStoreRegisterOffset(i) => i.compile::<I>(assembler, register_cache),
+            Self::LoadStoreSignExtendedByteHalfword(i) => i.compile::<I>(assembler, register_cache),
+            Self::LoadStoreImmediateOffset(i) => i.compile::<I>(assembler, register_cache),
+            Self::LoadStoreHalfword(i) => i.compile::<I>(assembler, register_cache),
+            Self::SpRelativeLoadStore(i) => i.compile::<I>(assembler, register_cache),
+            Self::LoadAddress(i) => i.compile::<I>(assembler, register_cache),
+            Self::AddOffsetToSp(i) => i.compile::<I>(assembler, register_cache),
+            Self::PushPopRegisters(i) => i.compile::<I>(assembler, register_cache),
+            Self::MultipleLoadStore(i) => i.compile::<I>(assembler, register_cache),
+            Self::ConditionalBranch(i) => i.compile::<I>(assembler, register_cache),
+            Self::SoftwareInterrupt(i) => i.compile::<I>(assembler, register_cache),
+            Self::UnconditionalBranch(i) => i.compile::<I>(assembler, register_cache),
+            Self::LongBranchWithLink(i) => i.compile::<I>(assembler, register_cache),
+            Self::Undefined(i) => i.compile::<I>(assembler, register_cache),
         }
     }
 
@@ -100,8 +101,8 @@ impl Compile for ThumbInstruction {
         inner_instruction(self).registers_written() & CACHEABLE_REGISTERS
     }
 
-    fn registers_uncached(&self) -> u16 {
-        inner_instruction(self).registers_uncached()
+    fn registers_accessed_by_helper(&self) -> u16 {
+        inner_instruction(self).registers_accessed_by_helper()
     }
 }
 
@@ -141,6 +142,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
     }
 
     let instruction_count = instructions.len();
+    let mut register_cache = RegisterCache::default();
     for (index, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
             dynasm! { assembler
@@ -151,7 +153,8 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
             emit_call(assembler, guest::record_trace_line::<I> as *const ());
         }
 
-        instruction.compile::<I>(assembler);
+        instruction.update_register_cache::<I>(assembler, &mut register_cache);
+        instruction.compile::<I>(assembler, &register_cache);
         dynasm! { assembler
             ; .arch aarch64
             ; mov w20, w0

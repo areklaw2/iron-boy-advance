@@ -3,22 +3,23 @@ use ironboyadvance_arm7tdmi::{CpuAction, arm::BranchAndExchange, cpu::PC, memory
 
 use crate::{
     Compile,
-    emit::{cpsr::emit_store_state, emit_action, emit_call, emit_load_register, emit_store_register},
+    emit::{cpsr::emit_store_state, emit_action, emit_call, emit_read_register, emit_write_register},
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for BranchAndExchange {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let rn = self.rn() as u32;
 
-        emit_load_register::<I>(assembler, rn, 20);
+        emit_read_register::<I>(assembler, rn, 20, register_cache);
         emit_store_state::<I>(assembler, 20);
 
         dynasm! { assembler
             ; .arch aarch64
             ; and w20, w20, #0xfffffffe
         }
-        emit_store_register::<I>(assembler, PC as u32, 20);
+        emit_write_register::<I>(assembler, PC as u32, 20, register_cache);
 
         dynasm! { assembler
             ; .arch aarch64

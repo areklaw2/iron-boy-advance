@@ -1,6 +1,6 @@
 use dynasmrt::{DynasmApi, aarch64::Assembler};
 use ironboyadvance_arm7tdmi::memory::MemoryInterface;
-use ironboyadvance_arm7tdmi_jit::{Compile, JitInterface, decode_arm, decode_thumb};
+use ironboyadvance_arm7tdmi_jit::{Compile, JitInterface, RegisterCache, decode_arm, decode_thumb};
 
 struct DummyBus;
 
@@ -65,10 +65,11 @@ fn main() {
     let encoding = u32::from_str_radix(encoding.trim_start_matches("0x"), 16).expect("encoding must be hex");
 
     let mut assembler = Assembler::new().unwrap();
+    let register_cache = RegisterCache::default();
     let start = assembler.offset();
     match mode.as_str() {
-        "arm" => decode_arm(encoding).compile::<DummyBus>(&mut assembler),
-        "thumb" => decode_thumb(encoding as u16).compile::<DummyBus>(&mut assembler),
+        "arm" => decode_arm(encoding).compile::<DummyBus>(&mut assembler, &register_cache),
+        "thumb" => decode_thumb(encoding as u16).compile::<DummyBus>(&mut assembler, &register_cache),
         _ => panic!("mode must be arm or thumb"),
     }
     assembler.commit().unwrap();

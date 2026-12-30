@@ -5,10 +5,11 @@ use crate::{
     CACHEABLE_REGISTERS, Compile,
     emit::{emit_action, emit_call},
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for Undefined {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, _register_cache: &RegisterCache) {
         dynasm! { assembler
             ; .arch aarch64
             ; mov x0, x19
@@ -29,7 +30,7 @@ impl Compile for Undefined {
         0
     }
 
-    fn registers_uncached(&self) -> u16 {
+    fn registers_accessed_by_helper(&self) -> u16 {
         CACHEABLE_REGISTERS
     }
 }

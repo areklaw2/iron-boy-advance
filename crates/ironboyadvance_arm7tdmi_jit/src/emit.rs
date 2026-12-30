@@ -1,6 +1,8 @@
 use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, cpu::Arm7tdmiCpu, memory::MemoryInterface};
 
+use crate::register_cache::RegisterCache;
+
 pub(crate) mod cpsr;
 pub(crate) mod shift;
 
@@ -75,6 +77,22 @@ pub(crate) fn emit_immediate_32(assembler: &mut Assembler<Aarch64Relocation>, re
 }
 
 #[allow(clippy::useless_conversion)]
+pub(crate) fn emit_read_register<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    guest_register: u32,
+    destination: u8,
+    register_cache: &RegisterCache,
+) {
+    match register_cache.host_register(guest_register) {
+        Some(host_register) => dynasm! { assembler
+            ; .arch aarch64
+            ; mov W(destination), W(host_register)
+        },
+        None => emit_load_register::<I>(assembler, guest_register, destination),
+    }
+}
+
+#[allow(clippy::useless_conversion)]
 pub(crate) fn emit_load_register<I: MemoryInterface>(
     assembler: &mut Assembler<Aarch64Relocation>,
     guest_register: u32,
@@ -85,6 +103,22 @@ pub(crate) fn emit_load_register<I: MemoryInterface>(
         ; .arch aarch64
         ; ldr W(destination), [x19, #offset]
     }
+}
+
+#[allow(clippy::useless_conversion)]
+pub(crate) fn emit_write_register<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    guest_register: u32,
+    source: u8,
+    register_cache: &RegisterCache,
+) {
+    if let Some(host_register) = register_cache.host_register(guest_register) {
+        dynasm! { assembler
+            ; .arch aarch64
+            ; mov W(host_register), W(source)
+        }
+    }
+    emit_store_register::<I>(assembler, guest_register, source);
 }
 
 #[allow(clippy::useless_conversion)]

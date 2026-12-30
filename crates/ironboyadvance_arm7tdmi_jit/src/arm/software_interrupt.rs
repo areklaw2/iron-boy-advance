@@ -1,10 +1,10 @@
 use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{arm::SoftwareInterrupt, memory::MemoryInterface};
 
-use crate::{CACHEABLE_REGISTERS, Compile, emit::emit_call, guest};
+use crate::{CACHEABLE_REGISTERS, Compile, emit::emit_call, guest, register_cache::RegisterCache};
 
 impl Compile for SoftwareInterrupt {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, _register_cache: &RegisterCache) {
         let function = self.comment() >> 16;
         dynasm! { assembler
             ; .arch aarch64
@@ -26,7 +26,7 @@ impl Compile for SoftwareInterrupt {
         0
     }
 
-    fn registers_uncached(&self) -> u16 {
+    fn registers_accessed_by_helper(&self) -> u16 {
         CACHEABLE_REGISTERS
     }
 }

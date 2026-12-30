@@ -4,12 +4,13 @@ use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     BANKED_REGISTERS, Compile,
-    emit::{emit_action, emit_call, emit_load_register, emit_store_register},
+    emit::{emit_action, emit_call, emit_read_register, emit_write_register},
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for BlockDataTransfer {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let rn = self.rn() as u32;
 
         let is_empty_list = self.register_list() == 0;
@@ -25,7 +26,7 @@ impl Compile for BlockDataTransfer {
         let mut pre_index = self.pre_index();
         let write_back = self.write_back();
 
-        emit_load_register::<I>(assembler, rn, 20);
+        emit_read_register::<I>(assembler, rn, 20, register_cache);
 
         dynasm! { assembler
             ; .arch aarch64
@@ -87,10 +88,10 @@ impl Compile for BlockDataTransfer {
                         if rn as usize == PC && !transfer_pc {
                             flush = true;
                         }
-                        emit_store_register::<I>(assembler, rn, 21);
+                        emit_write_register::<I>(assembler, rn, 21, register_cache);
                     }
 
-                    emit_store_register::<I>(assembler, register, 11);
+                    emit_write_register::<I>(assembler, register, 11, register_cache);
 
                     if !pre_index {
                         dynasm! { assembler
@@ -133,7 +134,7 @@ impl Compile for BlockDataTransfer {
                             ; add w20, w20, #4
                         }
                     }
-                    emit_load_register::<I>(assembler, register, 11);
+                    emit_read_register::<I>(assembler, register, 11, register_cache);
 
                     if register as usize == PC {
                         match write_back && rn as usize == PC {
@@ -157,7 +158,7 @@ impl Compile for BlockDataTransfer {
                         if rn as usize == PC {
                             flush = true;
                         }
-                        emit_store_register::<I>(assembler, rn, 21);
+                        emit_write_register::<I>(assembler, rn, 21, register_cache);
                     }
 
                     if !pre_index {
@@ -217,7 +218,7 @@ impl Compile for BlockDataTransfer {
         registers
     }
 
-    fn registers_uncached(&self) -> u16 {
+    fn registers_accessed_by_helper(&self) -> u16 {
         match self.load_psr_force_user() {
             true => BANKED_REGISTERS,
             false => 0,

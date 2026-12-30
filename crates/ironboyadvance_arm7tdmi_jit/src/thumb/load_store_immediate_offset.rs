@@ -4,12 +4,13 @@ use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     Compile,
-    emit::{emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register},
+    emit::{emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register},
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for LoadStoreImmediateOffset {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let immediate = if self.byte() { self.offset() } else { self.offset() * 4 };
         let rb = self.rb() as u32;
         let rd = self.rd() as u32;
@@ -17,7 +18,7 @@ impl Compile for LoadStoreImmediateOffset {
         let load = self.load();
 
         emit_immediate_32(assembler, 20, immediate as u32);
-        emit_load_register::<I>(assembler, rb, 21);
+        emit_read_register::<I>(assembler, rb, 21, register_cache);
         dynasm! { assembler
             ; .arch aarch64
             ; add w20, w20, w21
@@ -25,7 +26,7 @@ impl Compile for LoadStoreImmediateOffset {
 
         match (load, byte) {
             (false, false) => {
-                emit_load_register::<I>(assembler, rd, 2);
+                emit_read_register::<I>(assembler, rd, 2, register_cache);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
@@ -35,7 +36,7 @@ impl Compile for LoadStoreImmediateOffset {
                 emit_call(assembler, guest::store_32::<I> as *const ());
             }
             (false, true) => {
-                emit_load_register::<I>(assembler, rd, 2);
+                emit_read_register::<I>(assembler, rd, 2, register_cache);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
@@ -52,7 +53,7 @@ impl Compile for LoadStoreImmediateOffset {
                     ; mov w2, #0
                 }
                 emit_call(assembler, guest::load_rotated_32::<I> as *const ());
-                emit_store_register::<I>(assembler, rd, 0);
+                emit_write_register::<I>(assembler, rd, 0, register_cache);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
@@ -67,7 +68,7 @@ impl Compile for LoadStoreImmediateOffset {
                     ; mov w2, #0
                 }
                 emit_call(assembler, guest::load_8::<I> as *const ());
-                emit_store_register::<I>(assembler, rd, 0);
+                emit_write_register::<I>(assembler, rd, 0, register_cache);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19

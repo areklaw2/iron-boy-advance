@@ -10,12 +10,13 @@ use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     BANKED_REGISTERS, Compile,
-    emit::{emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register},
+    emit::{emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register},
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for PsrTransfer {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let rd = self.rd() as u32;
         let rm = self.rm() as u32;
         let is_spsr = self.is_spsr();
@@ -33,7 +34,7 @@ impl Compile for PsrTransfer {
                         emit_call(assembler, guest::spsr::<I> as *const ());
                     }
                 }
-                emit_store_register::<I>(assembler, rd, 0);
+                emit_write_register::<I>(assembler, rd, 0, register_cache);
             }
             false => {
                 let forces_mode_bit = !is_spsr && mask & 0xFF != 0;
@@ -46,7 +47,7 @@ impl Compile for PsrTransfer {
                         emit_immediate_32(assembler, 20, operand);
                     }
                     false => {
-                        emit_load_register::<I>(assembler, rm, 20);
+                        emit_read_register::<I>(assembler, rm, 20, register_cache);
                         if forces_mode_bit {
                             dynasm! { assembler
                                 ; .arch aarch64
@@ -130,7 +131,7 @@ impl Compile for PsrTransfer {
         }
     }
 
-    fn registers_uncached(&self) -> u16 {
+    fn registers_accessed_by_helper(&self) -> u16 {
         match self.is_mrs() || self.is_spsr() {
             true => 0,
             false => BANKED_REGISTERS,

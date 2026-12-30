@@ -10,14 +10,15 @@ use crate::{
     emit::{
         CARRY_REGISTER,
         cpsr::{emit_load_carry, emit_load_flags, emit_store_flags_nzc, emit_store_flags_nzcv},
-        emit_action, emit_call, emit_immediate_32, emit_load_register, emit_store_register,
+        emit_action, emit_call, emit_immediate_32, emit_read_register, emit_write_register,
         shift::{emit_immediate_shift, emit_register_shift},
     },
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for DataProcessing {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         use DataProcessingOpcode::*;
         let rn = self.rn() as u32;
         let rm = self.rm() as u32;
@@ -34,7 +35,7 @@ impl Compile for DataProcessing {
 
         let needs_carry = set_flags && matches!(opcode, AND | EOR | TST | TEQ | ORR | MOV | BIC | MVN);
 
-        emit_load_register::<I>(assembler, rn, 20);
+        emit_read_register::<I>(assembler, rn, 20, register_cache);
 
         match (is_immediate, shift_by) {
             (true, _) => match needs_carry {
@@ -53,20 +54,20 @@ impl Compile for DataProcessing {
                 }
             },
             (false, ShiftBy::Immediate) => {
-                emit_load_register::<I>(assembler, rm, 21);
+                emit_read_register::<I>(assembler, rm, 21, register_cache);
                 emit_immediate_shift::<I>(assembler, shift_type, 21, shift_amount, 11, needs_carry);
             }
             (false, ShiftBy::Register) => {
                 if rn as usize == PC {
                     dynasm! { assembler ; .arch aarch64 ; add w20, w20, #4 }
                 }
-                emit_load_register::<I>(assembler, rm, 21);
+                emit_read_register::<I>(assembler, rm, 21, register_cache);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; mov x0, x19
                 }
                 emit_call(assembler, guest::idle_cycle::<I> as *const ());
-                emit_load_register::<I>(assembler, rs, 22);
+                emit_read_register::<I>(assembler, rs, 22, register_cache);
                 if rm as usize == PC {
                     dynasm! { assembler ; .arch aarch64 ; add w21, w21, #4 }
                 }
@@ -136,7 +137,7 @@ impl Compile for DataProcessing {
         }
 
         if !matches!(opcode, TST | TEQ | CMP | CMN) {
-            emit_store_register::<I>(assembler, rd, 20);
+            emit_write_register::<I>(assembler, rd, 20, register_cache);
         }
 
         match !matches!(opcode, TST | TEQ | CMP | CMN) && rd as usize == PC {
@@ -192,7 +193,7 @@ impl Compile for DataProcessing {
         }
     }
 
-    fn registers_uncached(&self) -> u16 {
+    fn registers_accessed_by_helper(&self) -> u16 {
         match self.sets_flags() && self.rd() as usize == PC {
             true => BANKED_REGISTERS,
             false => 0,

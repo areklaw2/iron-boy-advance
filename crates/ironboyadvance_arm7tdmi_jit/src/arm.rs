@@ -3,6 +3,7 @@ use crate::{
     MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
     emit::{cpsr::emit_is_condition, emit_action, emit_call, emit_epilogue, emit_immediate_32, emit_prologue},
     guest,
+    register_cache::RegisterCache,
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
@@ -51,7 +52,7 @@ fn inner_instruction(instruction: &ArmInstruction) -> &dyn Compile {
 }
 
 impl Compile for ArmInstruction {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let condition = self.cond();
 
         let condition_skipped = assembler.new_dynamic_label();
@@ -60,21 +61,21 @@ impl Compile for ArmInstruction {
         }
 
         match self {
-            Self::DataProcessing(i) => i.compile::<I>(assembler),
-            Self::PsrTransfer(i) => i.compile::<I>(assembler),
-            Self::Multiply(i) => i.compile::<I>(assembler),
-            Self::MultiplyLong(i) => i.compile::<I>(assembler),
-            Self::SingleDataSwap(i) => i.compile::<I>(assembler),
-            Self::BranchAndExchange(i) => i.compile::<I>(assembler),
-            Self::HalfwordAndSignedDataTransfer(i) => i.compile::<I>(assembler),
-            Self::SingleDataTransfer(i) => i.compile::<I>(assembler),
-            Self::Undefined(i) => i.compile::<I>(assembler),
-            Self::BlockDataTransfer(i) => i.compile::<I>(assembler),
-            Self::BranchAndBranchWithLink(i) => i.compile::<I>(assembler),
-            Self::SoftwareInterrupt(i) => i.compile::<I>(assembler),
-            Self::CoprocessorDataOperation(i) => i.compile::<I>(assembler),
-            Self::CoprocessorDataTransfer(i) => i.compile::<I>(assembler),
-            Self::CoprocessorRegisterTransfer(i) => i.compile::<I>(assembler),
+            Self::DataProcessing(i) => i.compile::<I>(assembler, register_cache),
+            Self::PsrTransfer(i) => i.compile::<I>(assembler, register_cache),
+            Self::Multiply(i) => i.compile::<I>(assembler, register_cache),
+            Self::MultiplyLong(i) => i.compile::<I>(assembler, register_cache),
+            Self::SingleDataSwap(i) => i.compile::<I>(assembler, register_cache),
+            Self::BranchAndExchange(i) => i.compile::<I>(assembler, register_cache),
+            Self::HalfwordAndSignedDataTransfer(i) => i.compile::<I>(assembler, register_cache),
+            Self::SingleDataTransfer(i) => i.compile::<I>(assembler, register_cache),
+            Self::Undefined(i) => i.compile::<I>(assembler, register_cache),
+            Self::BlockDataTransfer(i) => i.compile::<I>(assembler, register_cache),
+            Self::BranchAndBranchWithLink(i) => i.compile::<I>(assembler, register_cache),
+            Self::SoftwareInterrupt(i) => i.compile::<I>(assembler, register_cache),
+            Self::CoprocessorDataOperation(i) => i.compile::<I>(assembler, register_cache),
+            Self::CoprocessorDataTransfer(i) => i.compile::<I>(assembler, register_cache),
+            Self::CoprocessorRegisterTransfer(i) => i.compile::<I>(assembler, register_cache),
         }
 
         if condition != Condition::AL {
@@ -106,8 +107,8 @@ impl Compile for ArmInstruction {
         inner_instruction(self).registers_written() & CACHEABLE_REGISTERS
     }
 
-    fn registers_uncached(&self) -> u16 {
-        inner_instruction(self).registers_uncached()
+    fn registers_accessed_by_helper(&self) -> u16 {
+        inner_instruction(self).registers_accessed_by_helper()
     }
 }
 
@@ -147,6 +148,7 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
     }
 
     let instruction_count = instructions.len();
+    let mut register_cache = RegisterCache::default();
     for (i, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
             dynasm! { assembler
@@ -157,7 +159,8 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
             emit_call(assembler, guest::record_trace_line::<I> as *const ());
         }
 
-        instruction.compile::<I>(assembler);
+        instruction.update_register_cache::<I>(assembler, &mut register_cache);
+        instruction.compile::<I>(assembler, &register_cache);
         dynasm! { assembler
             ; .arch aarch64
             ; mov w20, w0

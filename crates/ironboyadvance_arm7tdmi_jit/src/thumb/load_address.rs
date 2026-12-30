@@ -9,18 +9,19 @@ use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     Compile,
-    emit::{emit_action, emit_load_register, emit_store_register},
+    emit::{emit_action, emit_read_register, emit_write_register},
+    register_cache::RegisterCache,
 };
 
 impl Compile for LoadAddress {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         let rd = self.rd() as u32;
         let offset = (self.offset() * 4) as u32;
 
         match self.sp() {
-            true => emit_load_register::<I>(assembler, SP as u32, 20),
+            true => emit_read_register::<I>(assembler, SP as u32, 20, register_cache),
             false => {
-                emit_load_register::<I>(assembler, PC as u32, 20);
+                emit_read_register::<I>(assembler, PC as u32, 20, register_cache);
                 dynasm! { assembler
                     ; .arch aarch64
                     ; and w20, w20, #0xfffffffd
@@ -32,7 +33,7 @@ impl Compile for LoadAddress {
             ; .arch aarch64
             ; add w20, w20, #offset
         }
-        emit_store_register::<I>(assembler, rd, 20);
+        emit_write_register::<I>(assembler, rd, 20, register_cache);
 
         emit_action(
             assembler,

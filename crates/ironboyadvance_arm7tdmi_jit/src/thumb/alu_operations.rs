@@ -8,21 +8,22 @@ use crate::{
     Compile,
     emit::{
         cpsr::{emit_load_flags, emit_store_flags_nz, emit_store_flags_nzc, emit_store_flags_nzcv},
-        emit_action, emit_call, emit_load_register, emit_store_register,
+        emit_action, emit_call, emit_read_register, emit_write_register,
         shift::emit_register_shift,
     },
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for AluOperations {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         use AluOperationsOpcode::*;
         let rd = self.rd() as u32;
         let rs = self.rs() as u32;
         let opcode: AluOperationsOpcode = self.opcode().into();
 
-        emit_load_register::<I>(assembler, rd, 20);
-        emit_load_register::<I>(assembler, rs, 21);
+        emit_read_register::<I>(assembler, rd, 20, register_cache);
+        emit_read_register::<I>(assembler, rs, 21, register_cache);
 
         if matches!(opcode, LSL | LSR | ASR | ROR) {
             dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
@@ -70,7 +71,7 @@ impl Compile for AluOperations {
         }
 
         if !matches!(opcode, TST | CMP | CMN) {
-            emit_store_register::<I>(assembler, rd, 20);
+            emit_write_register::<I>(assembler, rd, 20, register_cache);
         }
 
         let access = match opcode {

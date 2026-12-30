@@ -8,13 +8,14 @@ use crate::{
     Compile,
     emit::{
         cpsr::{emit_store_flags_nzcv, emit_store_state},
-        emit_action, emit_call, emit_load_register, emit_store_register,
+        emit_action, emit_call, emit_read_register, emit_write_register,
     },
     guest,
+    register_cache::RegisterCache,
 };
 
 impl Compile for HiRegisterOperationsBranchExchange {
-    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>) {
+    fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache) {
         use HiRegOpsBxOpcode::*;
         let opcode: HiRegOpsBxOpcode = self.opcode().into();
 
@@ -22,13 +23,13 @@ impl Compile for HiRegisterOperationsBranchExchange {
             true => self.hd() as u32 + 8,
             false => self.rd() as u32,
         };
-        emit_load_register::<I>(assembler, destination, 20);
+        emit_read_register::<I>(assembler, destination, 20, register_cache);
 
         let source = match self.h2() {
             true => self.hs() as u32 + 8,
             false => self.rs() as u32,
         };
-        emit_load_register::<I>(assembler, source, 21);
+        emit_read_register::<I>(assembler, source, 21, register_cache);
         if source as usize == PC {
             dynasm! { assembler
                 ; .arch aarch64
@@ -51,13 +52,13 @@ impl Compile for HiRegisterOperationsBranchExchange {
             (CMP, _) => emit_action(assembler, advance),
             (BX, _) | (ADD | MOV, PC) => {
                 dynasm!(assembler ; .arch aarch64 ; and w21, w21, #0xfffffffe);
-                emit_store_register::<I>(assembler, PC as u32, 21);
+                emit_write_register::<I>(assembler, PC as u32, 21, register_cache);
                 dynasm!(assembler ; .arch aarch64 ; mov x0, x19);
                 emit_call(assembler, guest::pipeline_flush::<I> as *const ());
                 emit_action(assembler, CpuAction::PipelineFlush);
             }
             (ADD | MOV, _) => {
-                emit_store_register::<I>(assembler, destination, 21);
+                emit_write_register::<I>(assembler, destination, 21, register_cache);
                 emit_action(assembler, advance);
             }
         }
