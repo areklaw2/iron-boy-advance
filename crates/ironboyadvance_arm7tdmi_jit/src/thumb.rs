@@ -143,7 +143,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
 
     let instruction_count = instructions.len();
     let mut register_cache = RegisterCache::default();
-    for (index, (encoding, instruction)) in instructions.iter().enumerate() {
+    for (i, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
             emit_store_all_dirty_registers::<I>(assembler, &register_cache);
             dynasm! { assembler
@@ -154,14 +154,14 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
             emit_call(assembler, guest::record_trace_line::<I> as *const ());
         }
 
-        instruction.update_register_cache::<I>(assembler, &mut register_cache);
+        instruction.update_register_cache::<I>(assembler, &mut register_cache, &instructions[i + 1..]);
         instruction.compile::<I>(assembler, &register_cache);
         dynasm! { assembler
             ; .arch aarch64
             ; mov w20, w0
         }
 
-        if index + 1 == instruction_count {
+        if i + 1 == instruction_count {
             break;
         }
 

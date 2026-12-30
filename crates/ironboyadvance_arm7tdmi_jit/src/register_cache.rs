@@ -12,6 +12,10 @@ pub struct RegisterCache {
 }
 
 impl RegisterCache {
+    pub fn is_full(&self) -> bool {
+        self.slots.iter().all(Option::is_some)
+    }
+
     pub fn host_register(&self, guest_register: u32) -> Option<u8> {
         for (i, slot) in self.slots.iter().enumerate() {
             if let Some(slot) = slot

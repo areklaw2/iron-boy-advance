@@ -113,6 +113,10 @@ impl Compile for ArmInstruction {
     fn registers_accessed_by_helper(&self) -> u16 {
         inner_instruction(self).registers_accessed_by_helper()
     }
+
+    fn always_runs(&self) -> bool {
+        self.cond() == Condition::AL
+    }
 }
 
 pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
@@ -163,7 +167,7 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
             emit_call(assembler, guest::record_trace_line::<I> as *const ());
         }
 
-        instruction.update_register_cache::<I>(assembler, &mut register_cache);
+        instruction.update_register_cache::<I>(assembler, &mut register_cache, &instructions[i + 1..]);
         instruction.compile::<I>(assembler, &register_cache);
         dynasm! { assembler
             ; .arch aarch64
