@@ -3,7 +3,11 @@ use ironboyadvance_arm7tdmi::{CpuAction, CpuState, ExecutionStrategy, cpu::Arm7t
 use rustc_hash::FxHashMap;
 use thiserror::Error;
 
-use crate::{arm::compile_arm_block, emit::emit_load_register, thumb::compile_thumb_block};
+use crate::{
+    arm::compile_arm_block,
+    emit::{emit_load_register, emit_store_dirty_register},
+    thumb::compile_thumb_block,
+};
 pub use crate::{arm::decode_arm, register_cache::RegisterCache, thumb::decode_thumb};
 
 mod arm;
@@ -56,6 +60,7 @@ pub trait Compile {
         let helper_registers = self.registers_accessed_by_helper();
         for guest_register in 0..15 {
             if helper_registers & (1 << guest_register) != 0 {
+                emit_store_dirty_register::<I>(assembler, guest_register, register_cache);
                 register_cache.remove(guest_register);
             }
         }
@@ -70,10 +75,10 @@ pub trait Compile {
             }
         }
 
-        let changed_registers = self.registers_written() & !helper_registers;
+        let dirty_registers = self.registers_written() & !helper_registers;
         for guest_register in 0..15 {
-            if changed_registers & (1 << guest_register) != 0 {
-                register_cache.mark_changed(guest_register);
+            if dirty_registers & (1 << guest_register) != 0 {
+                register_cache.mark_dirty(guest_register);
             }
         }
     }

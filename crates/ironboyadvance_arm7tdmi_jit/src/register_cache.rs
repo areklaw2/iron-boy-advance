@@ -3,7 +3,7 @@ const HOST_REGISTER_BASE: u8 = 23;
 #[derive(Debug, Clone, Copy)]
 struct CachedRegister {
     guest_register: u32,
-    changed: bool,
+    dirty: bool,
 }
 
 #[derive(Default)]
@@ -16,6 +16,19 @@ impl RegisterCache {
         for (i, slot) in self.slots.iter().enumerate() {
             if let Some(slot) = slot
                 && slot.guest_register == guest_register
+            {
+                return Some(HOST_REGISTER_BASE + i as u8);
+            }
+        }
+
+        None
+    }
+
+    pub fn dirty_host_register(&self, guest_register: u32) -> Option<u8> {
+        for (i, slot) in self.slots.iter().enumerate() {
+            if let Some(slot) = slot
+                && slot.guest_register == guest_register
+                && slot.dirty
             {
                 return Some(HOST_REGISTER_BASE + i as u8);
             }
@@ -39,7 +52,7 @@ impl RegisterCache {
             if slot.is_none() {
                 *slot = Some(CachedRegister {
                     guest_register,
-                    changed: false,
+                    dirty: false,
                 });
                 return Some(HOST_REGISTER_BASE + i as u8);
             }
@@ -48,12 +61,12 @@ impl RegisterCache {
         None
     }
 
-    pub fn mark_changed(&mut self, guest_register: u32) {
+    pub fn mark_dirty(&mut self, guest_register: u32) {
         for slot in self.slots.iter_mut() {
             if let Some(slot) = slot
                 && slot.guest_register == guest_register
             {
-                slot.changed = true;
+                slot.dirty = true;
             }
         }
     }

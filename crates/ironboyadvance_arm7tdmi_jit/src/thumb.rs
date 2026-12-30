@@ -1,7 +1,7 @@
 use crate::{
     CACHEABLE_REGISTERS, Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface,
     MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
-    emit::{emit_call, emit_epilogue, emit_immediate_32, emit_prologue},
+    emit::{emit_call, emit_epilogue, emit_immediate_32, emit_prologue, emit_store_all_dirty_registers},
     guest,
     register_cache::RegisterCache,
 };
@@ -145,6 +145,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
     let mut register_cache = RegisterCache::default();
     for (index, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
+            emit_store_all_dirty_registers::<I>(assembler, &register_cache);
             dynasm! { assembler
                 ; .arch aarch64
                 ; mov x0, x19
@@ -170,11 +171,17 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
             ; .arch aarch64
             ; ldrb w0, [x19, #exit_flags_offset]
             ; tst w0, #1 << OVERWRITE_PENDING_BIT | 1 << HALTED_BIT
-            ; b.ne >block_exit
-            ; tbz w0, #INTERRUPT_PENDING_BIT, >no_interrupt
+            ; b.ne >store_and_exit
+            ; tbz w0, #INTERRUPT_PENDING_BIT, >continue_block
             ; ldr w1, [x19, #cpsr_offset]
-            ; tbz w1, #IRQ_DISABLE_BIT, >block_exit
-            ; no_interrupt:
+            ; tbnz w1, #IRQ_DISABLE_BIT, >continue_block
+            ; store_and_exit:
+        }
+        emit_store_all_dirty_registers::<I>(assembler, &register_cache);
+        dynasm! { assembler
+            ; .arch aarch64
+            ; b >block_exit
+            ; continue_block:
             ; mov x0, x19
             ; mov w1, w20
         }
@@ -185,6 +192,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
     let block_length = (instruction_count * 2) as u32;
     cpu.bus_mut().watch_memory_range(start_address, block_length);
 
+    emit_store_all_dirty_registers::<I>(assembler, &register_cache);
     dynasm! { assembler
         ; .arch aarch64
         ; block_exit:

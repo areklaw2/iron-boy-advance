@@ -112,13 +112,32 @@ pub(crate) fn emit_write_register<I: MemoryInterface>(
     source: u8,
     register_cache: &RegisterCache,
 ) {
-    if let Some(host_register) = register_cache.host_register(guest_register) {
-        dynasm! { assembler
+    match register_cache.host_register(guest_register) {
+        Some(host_register) => dynasm! { assembler
             ; .arch aarch64
             ; mov W(host_register), W(source)
-        }
+        },
+        None => emit_store_register::<I>(assembler, guest_register, source),
     }
-    emit_store_register::<I>(assembler, guest_register, source);
+}
+
+pub(crate) fn emit_store_dirty_register<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    guest_register: u32,
+    register_cache: &RegisterCache,
+) {
+    if let Some(host_register) = register_cache.dirty_host_register(guest_register) {
+        emit_store_register::<I>(assembler, guest_register, host_register);
+    }
+}
+
+pub(crate) fn emit_store_all_dirty_registers<I: MemoryInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    register_cache: &RegisterCache,
+) {
+    for guest_register in 0..15 {
+        emit_store_dirty_register::<I>(assembler, guest_register, register_cache);
+    }
 }
 
 #[allow(clippy::useless_conversion)]
