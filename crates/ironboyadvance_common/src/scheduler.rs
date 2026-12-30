@@ -1,10 +1,14 @@
-use std::{cmp::Ordering, collections::BinaryHeap, fmt::Debug};
+use std::{
+    cmp::Ordering,
+    collections::{BinaryHeap, binary_heap::PeekMut},
+    fmt::Debug,
+};
 
 pub trait SystemEvent: Copy + Eq + Ord + Debug {
     fn priority(&self) -> u8;
 }
 
-#[derive(Debug, Clone, Eq)]
+#[derive(Debug, Eq)]
 struct Event<E: SystemEvent> {
     event_type: E,
     timestamp: usize,
@@ -46,26 +50,18 @@ impl<E: SystemEvent> Scheduler<E> {
     }
 
     pub fn pop(&mut self) -> Option<(E, usize)> {
-        match self.events.peek() {
-            Some(event) => {
-                if self.elapsed_cycles >= event.timestamp {
-                    let event = self.events.pop().unwrap_or_else(|| unreachable!());
-                    Some((event.event_type, event.timestamp))
-                } else {
-                    None
-                }
+        let event = self.events.peek_mut()?;
+        match self.elapsed_cycles >= event.timestamp {
+            true => {
+                let event = PeekMut::pop(event);
+                Some((event.event_type, event.timestamp))
             }
-            None => None,
+            false => None,
         }
     }
 
     pub fn cancel_events(&mut self, event_type: E) {
-        let mut new_events = BinaryHeap::new();
-        self.events
-            .iter()
-            .filter(|e| e.event_type != event_type)
-            .for_each(|e| new_events.push(e.clone()));
-        self.events = new_events
+        self.events.retain(|event| event.event_type != event_type);
     }
 
     pub fn schedule(&mut self, event: (E, usize)) {
@@ -81,20 +77,15 @@ impl<E: SystemEvent> Scheduler<E> {
         self.events.push(Event { event_type, timestamp });
     }
 
-    fn cycles_until_next_event(&self) -> usize {
-        if let Some(event) = self.events.peek() {
-            event.timestamp.saturating_sub(self.elapsed_cycles)
-        } else {
-            0
-        }
-    }
-
-    pub fn step(&mut self, cycles: usize) {
+    pub fn step_and_check_events_ready(&mut self, cycles: usize) -> bool {
         self.elapsed_cycles += cycles;
+        self.events.peek().is_some_and(|event| self.elapsed_cycles >= event.timestamp)
     }
 
     pub fn step_to_next_event(&mut self) {
-        self.elapsed_cycles += self.cycles_until_next_event();
+        if let Some(event) = self.events.peek() {
+            self.elapsed_cycles += event.timestamp.saturating_sub(self.elapsed_cycles)
+        }
     }
 
     pub fn elapsed_cycles(&self) -> usize {

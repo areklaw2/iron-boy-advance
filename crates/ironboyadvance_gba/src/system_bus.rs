@@ -137,8 +137,9 @@ impl MemoryInterface for SystemBus {
         if self.io_registers.dma_controller().is_active() {
             self.run_dma();
         }
-        self.scheduler.borrow_mut().step(1);
-        self.handle_events();
+        if self.scheduler.borrow_mut().step_and_check_events_ready(1) {
+            self.handle_events();
+        }
         self.update_block_exit_flags();
     }
 
@@ -376,8 +377,9 @@ impl SystemBus {
 
         let index = ((address >> 24) & 0xF) as usize;
         let cycles = self.io_registers.system_controller().cycles(index, width, access);
-        self.scheduler.borrow_mut().step(cycles);
-        self.handle_events();
+        if self.scheduler.borrow_mut().step_and_check_events_ready(cycles) {
+            self.handle_events();
+        }
     }
 
     pub fn handle_events(&mut self) {
@@ -450,7 +452,7 @@ impl SystemBus {
     }
 
     pub fn run_dma(&mut self) {
-        self.scheduler.borrow_mut().step(1);
+        self.scheduler.borrow_mut().step_and_check_events_ready(1);
 
         while let Some(transfer) = self.io_registers.dma_controller().next_transfer() {
             match transfer.chunk_size {
@@ -473,7 +475,7 @@ impl SystemBus {
             }
         }
 
-        self.scheduler.borrow_mut().step(1);
+        self.scheduler.borrow_mut().step_and_check_events_ready(1);
     }
 
     pub fn dma_active(&self) -> bool {

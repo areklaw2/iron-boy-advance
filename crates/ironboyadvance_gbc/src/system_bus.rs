@@ -55,9 +55,11 @@ impl SystemBus {
             GbSpeed::Double => DOUBLE_SPEED_T_CYCLES,
         };
 
-        self.scheduler.borrow_mut().step(t_cycles);
+        let events_ready = self.scheduler.borrow_mut().step_and_check_events_ready(t_cycles);
         self.io_registers.apu_mut().cycle(t_cycles);
-        self.handle_events();
+        if events_ready {
+            self.handle_events();
+        }
     }
 
     fn handle_events(&mut self) {
@@ -216,8 +218,9 @@ impl MemoryInterface for SystemBus {
         self.io_registers.timer_mut().set_speed(speed);
         self.io_registers.dma_controller_mut().set_speed(speed);
 
-        self.scheduler.borrow_mut().step(SPEED_SWITCH_T_CYCLES);
-        self.handle_events();
+        if self.scheduler.borrow_mut().step_and_check_events_ready(SPEED_SWITCH_T_CYCLES) {
+            self.handle_events();
+        }
         true
     }
 
