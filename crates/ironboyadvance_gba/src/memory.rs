@@ -28,13 +28,13 @@ impl Memory {
             0x02000000..=0x02FFFFFF => {
                 let offset = (address & 0x3FFFF) as usize;
                 let start = offset / 2;
-                let end = (offset + length as usize - 1) / 2;
+                let end = ((offset + length as usize - 1) / 2).min(self.watched_board_halfwords.len() - 1);
                 self.watched_board_halfwords[start..=end].fill(true);
             }
             0x03000000..=0x03FFFFFF => {
                 let offset = (address & 0x7FFF) as usize;
                 let start = offset / 2;
-                let end = (offset + length as usize - 1) / 2;
+                let end = ((offset + length as usize - 1) / 2).min(self.watched_chip_halfwords.len() - 1);
                 self.watched_chip_halfwords[start..=end].fill(true);
             }
             _ => debug!("Cannot watch in this range {:08X}", address),

@@ -205,7 +205,7 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
         emit_call(assembler, guest::record_instruction_fetch::<I> as *const ());
     }
 
-    let block_length = (instruction_count * 2) as u32;
+    let block_length = ((instruction_count + 2) * 2) as u32;
     cpu.bus_mut().watch_memory_range(start_address, block_length);
 
     emit_store_all_dirty_registers::<I>(assembler, &register_cache);
