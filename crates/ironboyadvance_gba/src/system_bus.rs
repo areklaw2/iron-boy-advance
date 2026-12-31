@@ -201,6 +201,14 @@ impl JitInterface for SystemBus {
     fn block_exit_flags_offset() -> usize {
         std::mem::offset_of!(Self, block_exit_flags)
     }
+
+    fn record_instruction_fetch(&mut self, address: u32, encoding: u32, access_pattern: u8, cpu_state: CpuState) {
+        self.last_instruction_fetch.pc = address;
+        self.cycle(address, access_pattern, AccessWidth::from(cpu_state));
+        self.last_instruction_fetch.cpu_state = cpu_state;
+        self.last_instruction_fetch.pipeline = [self.last_instruction_fetch.pipeline[1], encoding];
+        self.update_block_exit_flags();
+    }
 }
 
 impl SystemMemoryAccess for SystemBus {

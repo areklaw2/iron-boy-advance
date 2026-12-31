@@ -1,4 +1,4 @@
-use ironboyadvance_arm7tdmi::testing::TestBus;
+use ironboyadvance_arm7tdmi::{CpuState, testing::TestBus};
 
 use crate::JitInterface;
 
@@ -24,4 +24,6 @@ impl JitInterface for TestBus {
     fn block_exit_flags_offset() -> usize {
         unimplemented!()
     }
+
+    fn record_instruction_fetch(&mut self, _address: u32, _encoding: u32, _access_pattern: u8, _cpu_state: CpuState) {}
 }

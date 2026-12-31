@@ -48,15 +48,21 @@ pub trait Compile {
     fn compile<I: MemoryInterface>(&self, assembler: &mut Assembler<Aarch64Relocation>, register_cache: &RegisterCache)
     where
         Self: Sized;
+
     fn ends_block(&self) -> bool;
+
     fn registers_read(&self) -> u16;
+
     fn registers_written(&self) -> u16;
+
     fn registers_accessed_by_helper(&self) -> u16 {
         0
     }
+
     fn always_runs(&self) -> bool {
         true
     }
+
     fn update_register_cache<I: MemoryInterface>(
         &self,
         assembler: &mut Assembler<Aarch64Relocation>,
@@ -122,6 +128,8 @@ pub trait JitInterface {
     fn block_exit_flags_offset() -> usize;
 
     fn unmirrored_address(&self, address: u32) -> u32;
+
+    fn record_instruction_fetch(&mut self, address: u32, encoding: u32, access_pattern: u8, cpu_state: CpuState);
 }
 
 pub struct JitCompiler {

@@ -1,4 +1,5 @@
 use bitfields::bitflag;
+use ironboyadvance_common::memory::AccessWidth;
 use std::fmt;
 
 use crate::{cpu::Arm7tdmiCpu, memory::MemoryInterface};
@@ -72,6 +73,15 @@ impl fmt::Display for CpuState {
         match self {
             Self::Arm => write!(f, "ARM"),
             Self::Thumb => write!(f, "Thumb"),
+        }
+    }
+}
+
+impl From<CpuState> for AccessWidth {
+    fn from(cpu_state: CpuState) -> Self {
+        match cpu_state {
+            CpuState::Arm => AccessWidth::Word,
+            CpuState::Thumb => AccessWidth::HalfWord,
         }
     }
 }

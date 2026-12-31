@@ -65,10 +65,7 @@ impl Tracer {
     }
 
     pub fn record(&mut self, cpu_snapshot: CpuSnapshot, cpu_state: CpuState, encoding: u32, halted: bool, timestamp: usize) {
-        let width = match cpu_state {
-            CpuState::Arm => AccessWidth::Word,
-            CpuState::Thumb => AccessWidth::HalfWord,
-        };
+        let width = AccessWidth::from(cpu_state);
 
         self.lines.push(TraceLine {
             cpu_snapshot,

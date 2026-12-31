@@ -11,6 +11,7 @@ use crate::{
 };
 use dynasmrt::{Assembler, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{
+    CpuState,
     cpu::Arm7tdmiCpu,
     memory::MemoryInterface,
     thumb::{
@@ -148,6 +149,12 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
     }
 
     let instruction_count = instructions.len();
+    let trailing_encodings = [2, 4].map(|offset| cpu.bus_mut().peek_16(address.wrapping_add(offset)).unwrap_or(0));
+    let encodings: Vec<u32> = instructions
+        .iter()
+        .map(|(encoding, _)| *encoding)
+        .chain(trailing_encodings)
+        .collect();
     let mut register_cache = RegisterCache::default();
     for (i, (encoding, instruction)) in instructions.iter().enumerate() {
         if cpu.tracer().is_some() {
@@ -188,10 +195,14 @@ pub(crate) fn compile_thumb_block<I: MemoryInterface + JitInterface>(
             ; b >block_exit
             ; continue_block:
             ; mov x0, x19
-            ; mov w1, w20
+            ; mov w3, w20
         }
-
-        emit_call(assembler, guest::fetch_next_thumb::<I> as *const ());
+        let fetch_index = i + 3;
+        let fetch_address = start_address.wrapping_add(fetch_index as u32 * 2);
+        emit_immediate_32(assembler, 1, fetch_address);
+        emit_immediate_32(assembler, 2, encodings[fetch_index]);
+        emit_immediate_32(assembler, 4, CpuState::Thumb as u32);
+        emit_call(assembler, guest::record_instruction_fetch::<I> as *const ());
     }
 
     let block_length = (instruction_count * 2) as u32;

@@ -145,6 +145,11 @@ impl JitInterface for SimpleBus {
     fn block_exit_flags_offset() -> usize {
         std::mem::offset_of!(Self, block_exit_flags)
     }
+
+    fn record_instruction_fetch(&mut self, address: u32, encoding: u32, access_pattern: u8, cpu_state: CpuState) {
+        let memory_access = MemoryAccess::read(address, encoding, AccessWidth::from(cpu_state), access_pattern);
+        self.record(memory_access);
+    }
 }
 
 impl SystemMemoryAccess for SimpleBus {

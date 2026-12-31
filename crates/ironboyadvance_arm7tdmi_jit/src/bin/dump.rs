@@ -1,5 +1,5 @@
 use dynasmrt::{DynasmApi, aarch64::Assembler};
-use ironboyadvance_arm7tdmi::memory::MemoryInterface;
+use ironboyadvance_arm7tdmi::{CpuState, memory::MemoryInterface};
 use ironboyadvance_arm7tdmi_jit::{Compile, JitInterface, RegisterCache, decode_arm, decode_thumb};
 
 struct DummyBus;
@@ -56,6 +56,8 @@ impl JitInterface for DummyBus {
     fn block_exit_flags_offset() -> usize {
         unimplemented!()
     }
+
+    fn record_instruction_fetch(&mut self, _address: u32, _encoding: u32, _access_pattern: u8, _cpu_state: CpuState) {}
 }
 
 fn main() {
