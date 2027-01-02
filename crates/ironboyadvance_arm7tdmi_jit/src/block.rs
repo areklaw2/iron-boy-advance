@@ -16,13 +16,14 @@ use crate::{
 pub(crate) struct LinkExit {
     pub(crate) target_address: u32,
     pub(crate) jump_offset: AssemblyOffset,
+    pub(crate) block_exit: AssemblyOffset,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CompiledBlock {
     pub(crate) offset: AssemblyOffset,
     pub(crate) link_entry: AssemblyOffset,
-    pub(crate) link_exit: Option<LinkExit>,
+    pub(crate) link_exits: [Option<LinkExit>; 2],
     pub(crate) end_address: u32,
 }
 
@@ -34,7 +35,9 @@ pub(crate) trait BlockInstruction: Compile + Copy {
 
     fn peek<I: JitInterface>(bus: &mut I, address: u32) -> Option<u32>;
 
-    fn branch_target(&self, address: u32) -> Option<u32>;
+    fn branch_target(instructions: &[(u32, Self)], address: u32) -> Option<u32>;
+
+    fn can_continue(&self) -> bool;
 }
 
 #[allow(clippy::useless_conversion)]
@@ -127,26 +130,46 @@ pub(crate) fn compile_block<I: MemoryInterface + JitInterface, B: BlockInstructi
 
     emit_store_all_dirty_registers::<I>(assembler, &register_cache);
 
-    let branch_target = instructions
+    let branch_target = B::branch_target(&instructions, address).map(|target| cpu.bus().unmirrored_address(target));
+    let next_address = instructions
         .last()
-        .and_then(|(_, instruction)| instruction.branch_target(address));
-    let link_exit = branch_target.map(|target_address| {
+        .filter(|(_, instruction)| instruction.can_continue())
+        .map(|_| address.wrapping_add(B::SIZE))
+        .filter(|next_address| cpu.bus().unmirrored_address(*next_address) == *next_address);
+    let targets =
+        [branch_target, next_address].map(|target| target.filter(|target| B::peek(cpu.bus_mut(), *target).is_some()));
+
+    let mut link_exits = [None; 2];
+    if targets.iter().any(Option::is_some) {
         emit_exit_check::<I>(assembler);
         dynasm! { assembler
             ; .arch aarch64
             ; b >block_exit
             ; stay:
+            ; cmn w20, #1
+            ; b.ne >not_taken
         }
-        let jump_offset = assembler.offset();
+        let branch_jump = assembler.offset();
+        dynasm! { assembler
+            ; .arch aarch64
+            ; b >block_exit
+            ; not_taken:
+        }
+        let next_jump = assembler.offset();
         dynasm! { assembler
             ; .arch aarch64
             ; b >block_exit
         }
-        LinkExit {
-            target_address: cpu.bus().unmirrored_address(target_address),
-            jump_offset,
+        let block_exit = assembler.offset();
+
+        for (i, jump_offset) in [branch_jump, next_jump].into_iter().enumerate() {
+            link_exits[i] = targets[i].map(|target_address| LinkExit {
+                target_address,
+                jump_offset,
+                block_exit,
+            });
         }
-    });
+    }
 
     dynasm! { assembler
         ; .arch aarch64
@@ -161,7 +184,7 @@ pub(crate) fn compile_block<I: MemoryInterface + JitInterface, B: BlockInstructi
     CompiledBlock {
         offset: start,
         link_entry,
-        link_exit,
+        link_exits,
         end_address: start_address.wrapping_add(block_length),
     }
 }

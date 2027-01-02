@@ -113,14 +113,26 @@ impl BlockInstruction for ThumbInstruction {
         bus.peek_16(address)
     }
 
-    fn branch_target(&self, address: u32) -> Option<u32> {
-        match self {
-            Self::UnconditionalBranch(branch) => {
-                let offset = (branch.offset().sign_extend(11) << 1) as u32;
-                Some(address.wrapping_add(4).wrapping_add(offset))
+    fn branch_target(instructions: &[(u32, Self)], address: u32) -> Option<u32> {
+        let offset = match instructions {
+            [.., (_, Self::UnconditionalBranch(branch))] => (branch.offset().sign_extend(11) << 1) as u32,
+            [.., (_, Self::ConditionalBranch(branch))] => (branch.offset().sign_extend(8) << 1) as u32,
+            [
+                ..,
+                (_, Self::LongBranchWithLink(first)),
+                (_, Self::LongBranchWithLink(second)),
+            ] if !first.high() && second.high() => {
+                let high = (first.offset().sign_extend(11) << 12) as u32;
+                let low = (second.offset() as u32) << 1;
+                high.wrapping_add(low).wrapping_sub(2)
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        Some(address.wrapping_add(4).wrapping_add(offset))
+    }
+
+    fn can_continue(&self) -> bool {
+        !self.ends_block() || matches!(self, Self::ConditionalBranch(_))
     }
 }
 

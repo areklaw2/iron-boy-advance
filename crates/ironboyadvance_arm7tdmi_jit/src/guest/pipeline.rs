@@ -1,6 +1,6 @@
 use ironboyadvance_arm7tdmi::{CpuState, alu, cpu::Arm7tdmiCpu, memory::MemoryInterface};
 
-use crate::JitInterface;
+use crate::{JitInterface, PIPELINE_FLUSH};
 
 pub unsafe extern "C" fn pipeline_flush<I: MemoryInterface>(cpu: *mut Arm7tdmiCpu<I>) {
     let cpu = unsafe { &mut *cpu };
@@ -48,4 +48,22 @@ pub unsafe extern "C" fn record_instruction_fetch<I: MemoryInterface + JitInterf
     cpu.bus_mut()
         .record_instruction_fetch(address, encoding, access_pattern as u8, CpuState::from_bits(cpu_state as u8));
     cpu.set_pipeline([pipeline[1], encoding]);
+}
+
+pub unsafe extern "C" fn record_linked_instruction_fetch<I: MemoryInterface + JitInterface>(
+    cpu: *mut Arm7tdmiCpu<I>,
+    address: u32,
+    encoding: u32,
+    action: u32,
+    cpu_state: u32,
+) {
+    match action {
+        PIPELINE_FLUSH => {
+            let access_pattern = unsafe { *(*cpu).next_access_pattern() } as u32;
+            unsafe { record_instruction_fetch::<I>(cpu, address, encoding, access_pattern, cpu_state) }
+        }
+        access_pattern => unsafe {
+            advance_and_record_instruction_fetch::<I>(cpu, address, encoding, access_pattern, cpu_state)
+        },
+    }
 }

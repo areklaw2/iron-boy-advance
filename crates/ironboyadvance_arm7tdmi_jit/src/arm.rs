@@ -129,14 +129,19 @@ impl BlockInstruction for ArmInstruction {
         bus.peek_32(address)
     }
 
-    fn branch_target(&self, address: u32) -> Option<u32> {
-        match self {
-            Self::BranchAndBranchWithLink(branch) if self.always_runs() => {
+    fn branch_target(instructions: &[(u32, Self)], address: u32) -> Option<u32> {
+        match instructions {
+            [.., (_, Self::BranchAndBranchWithLink(branch))] => {
                 let offset = (branch.offset().sign_extend(24) << 2) as u32;
                 Some(address.wrapping_add(8).wrapping_add(offset))
             }
             _ => None,
         }
+    }
+
+    fn can_continue(&self) -> bool {
+        let branches = matches!(self, Self::BranchAndBranchWithLink(_) | Self::BranchAndExchange(_));
+        !self.ends_block() || (branches && !self.always_runs())
     }
 }
 

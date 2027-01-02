@@ -1,6 +1,5 @@
 use dynasmrt::{Assembler, AssemblyOffset, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
 use ironboyadvance_arm7tdmi::{CpuAction, CpuState, cpu::Arm7tdmiCpu, memory::MemoryInterface};
-use ironboyadvance_common::memory::AccessPattern;
 
 use crate::{
     FRAME_ENDED_BIT, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface, OVERWRITE_PENDING_BIT, guest,
@@ -63,8 +62,11 @@ pub(crate) fn emit_link_entry<I: MemoryInterface + JitInterface>(
         ; b >block_start
     }
     let link_entry = assembler.offset();
-    emit_immediate_32(assembler, 3, (AccessPattern::Instruction | AccessPattern::Sequential) as u32);
-    let fetch = guest::record_instruction_fetch::<I> as *const ();
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mov w3, w20
+    }
+    let fetch = guest::record_linked_instruction_fetch::<I> as *const ();
     emit_instruction_fetch(assembler, fetch, fetch_address, encoding, cpu_state);
     dynasm! { assembler
         ; .arch aarch64

@@ -8,7 +8,7 @@ use thiserror::Error;
 
 pub use crate::{arm::decode_arm, register_cache::RegisterCache, thumb::decode_thumb};
 use crate::{
-    block::{CompiledBlock, compile_block},
+    block::{CompiledBlock, LinkExit, compile_block},
     emit::{emit_load_register, emit_store_dirty_register},
 };
 
@@ -137,7 +137,7 @@ pub struct JitCompiler {
     assembler: Assembler<Aarch64Relocation>,
     executor: Executor,
     blocks: FxHashMap<BlockKey, CompiledBlock>,
-    links: FxHashMap<BlockKey, Vec<AssemblyOffset>>,
+    links: FxHashMap<BlockKey, Vec<LinkExit>>,
     buffer_start: Option<*const u8>,
     compiled_with_tracing: bool,
 }
@@ -169,14 +169,17 @@ impl JitCompiler {
 
     fn link_block(&mut self, key: BlockKey, block: CompiledBlock) {
         let mut jump_updates: Vec<(AssemblyOffset, AssemblyOffset)> = match self.links.get(&key) {
-            Some(jumps) => jumps.iter().map(|jump| (*jump, block.link_entry)).collect(),
+            Some(link_exits) => link_exits
+                .iter()
+                .map(|link_exit| (link_exit.jump_offset, block.link_entry))
+                .collect(),
             None => vec![],
         };
 
-        if let Some(link_exit) = block.link_exit {
-            let (_, cpu_state) = key;
+        let (_, cpu_state) = key;
+        for link_exit in block.link_exits.into_iter().flatten() {
             let target = (link_exit.target_address, cpu_state);
-            self.links.entry(target).or_default().push(link_exit.jump_offset);
+            self.links.entry(target).or_default().push(link_exit);
             if let Some(target_block) = self.blocks.get(&target) {
                 jump_updates.push((link_exit.jump_offset, target_block.link_entry));
             }
@@ -211,31 +214,39 @@ impl JitCompiler {
             for index in 0..MAX_BLOCK_INSTRUCTIONS as u32 + 2 {
                 let start_address = (address & !3).wrapping_sub(index * 4);
                 let key = (start_address, CpuState::Arm);
-                if let Some(block) = self.blocks.get(&key)
+                if let Some(&block) = self.blocks.get(&key)
                     && address < block.end_address
                 {
                     self.blocks.remove(&key);
-                    removed.push(key);
+                    removed.push((key, block));
                 }
             }
 
             for index in 0..MAX_BLOCK_INSTRUCTIONS as u32 + 2 {
                 let start_address = (address & !1).wrapping_sub(index * 2);
                 let key = (start_address, CpuState::Thumb);
-                if let Some(block) = self.blocks.get(&key)
+                if let Some(&block) = self.blocks.get(&key)
                     && address < block.end_address
                 {
                     self.blocks.remove(&key);
-                    removed.push(key);
+                    removed.push((key, block));
+                }
+            }
+        }
+
+        for ((_, cpu_state), block) in &removed {
+            for link_exit in block.link_exits.iter().flatten() {
+                if let Some(link_exits) = self.links.get_mut(&(link_exit.target_address, *cpu_state)) {
+                    link_exits.retain(|other| other.jump_offset != link_exit.jump_offset);
                 }
             }
         }
 
         let jump_updates: Vec<(AssemblyOffset, AssemblyOffset)> = removed
             .iter()
-            .filter_map(|key| self.links.get(key))
+            .filter_map(|(key, _)| self.links.get(key))
             .flatten()
-            .map(|jump| (*jump, AssemblyOffset(jump.0 + 4)))
+            .map(|link_exit| (link_exit.jump_offset, link_exit.block_exit))
             .collect();
         self.update_jumps(&jump_updates);
     }
