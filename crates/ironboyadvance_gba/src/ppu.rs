@@ -5,7 +5,7 @@ use ironboyadvance_common::{memory::SystemMemoryAccess, register_ops::RegisterOp
 
 use crate::{
     dma_control::RequestType,
-    events::{DmaEvent, FutureGbaEvent, GbaEvent, InterruptEvent, PpuEvent},
+    events::{DmaEvent, GbaEvent, InterruptEvent, PpuEvent},
     ppu::{
         background::Background, color::bgr555_to_rgb888, effects::Effects, lcd::*, mosaic::Mosaic, object::Object, window::*,
     },
@@ -104,7 +104,7 @@ pub struct Ppu {
     win_control_line: [WindowControl; VIEWPORT_WIDTH],
     scanline_forced_blank: bool,
     scheduler: Rc<RefCell<Scheduler<GbaEvent>>>,
-    events: Vec<FutureGbaEvent>,
+    events: Vec<(GbaEvent, usize)>,
 }
 
 impl Ppu {

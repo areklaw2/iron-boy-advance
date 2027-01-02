@@ -1,6 +1,6 @@
 use crate::{
-    CACHEABLE_REGISTERS, Compile, CompiledBlock, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface,
-    MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
+    CACHEABLE_REGISTERS, Compile, CompiledBlock, FRAME_ENDED_BIT, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT,
+    JitInterface, MAX_BLOCK_INSTRUCTIONS, OVERWRITE_PENDING_BIT,
     emit::{
         CPSR_REGISTER,
         cpsr::{emit_is_condition, emit_load_cpsr, emit_store_cpsr},
@@ -193,7 +193,7 @@ pub(crate) fn compile_arm_block<I: MemoryInterface + JitInterface>(
         dynasm! { assembler
             ; .arch aarch64
             ; ldrb w0, [x19, #exit_flags_offset]
-            ; tst w0, #1 << OVERWRITE_PENDING_BIT | 1 << HALTED_BIT
+            ; tst w0, #1 << OVERWRITE_PENDING_BIT | 1 << HALTED_BIT | 1 << FRAME_ENDED_BIT
             ; b.ne >store_and_exit
             ; tbz w0, #INTERRUPT_PENDING_BIT, >continue_block
             ; tbnz W(CPSR_REGISTER), #IRQ_DISABLE_BIT, >continue_block

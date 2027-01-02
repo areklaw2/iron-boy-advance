@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use getset::{Getters, MutGetters};
 use ironboyadvance_arm7tdmi::{CpuState, memory::MemoryInterface};
-use ironboyadvance_arm7tdmi_jit::{HALTED_BIT, INTERRUPT_PENDING_BIT, JitInterface, OVERWRITE_PENDING_BIT};
+use ironboyadvance_arm7tdmi_jit::{FRAME_ENDED_BIT, HALTED_BIT, INTERRUPT_PENDING_BIT, JitInterface, OVERWRITE_PENDING_BIT};
 use ironboyadvance_common::{
     memory::{AccessPattern, AccessWidth, SystemMemoryAccess},
     scheduler::Scheduler,
@@ -65,6 +65,7 @@ pub struct SystemBus {
     last_instruction_fetch: LastInstructionFetch,
     last_access_pattern: u8,
     dma_open_bus_value: u32,
+    frame_completed: bool,
 }
 
 impl MemoryInterface for SystemBus {
@@ -312,6 +313,7 @@ impl SystemBus {
             last_instruction_fetch: LastInstructionFetch::default(),
             last_access_pattern: 0,
             dma_open_bus_value: 0,
+            frame_completed: false,
         }
     }
 
@@ -404,6 +406,7 @@ impl SystemBus {
                 GbaEvent::Dma(dma_event) => self.handle_dma_event(dma_event),
                 GbaEvent::Cartridge(cartridge_event) => self.handle_cartridge_event(cartridge_event),
                 GbaEvent::Keypad(keypad_event) => self.handle_keypad_event(keypad_event),
+                GbaEvent::FrameCompleted => self.handle_frame_completed_event(),
             }
         }
     }
@@ -453,10 +456,21 @@ impl SystemBus {
         }
     }
 
+    fn handle_frame_completed_event(&mut self) {
+        self.frame_completed = true;
+    }
+
     pub fn schedule_keypad_event(&mut self, timestamp: usize, input: u16) {
         self.scheduler
             .borrow_mut()
             .schedule_at_timestamp(GbaEvent::Keypad(KeypadEvent::SetInput { input }), timestamp);
+    }
+
+    pub fn schedule_frame_completed_event(&mut self, timestamp: usize) {
+        self.frame_completed = false;
+        self.scheduler
+            .borrow_mut()
+            .schedule_at_timestamp(GbaEvent::FrameCompleted, timestamp);
     }
 
     pub fn run_dma(&mut self) {
@@ -500,6 +514,7 @@ impl SystemBus {
     fn update_block_exit_flags(&mut self) {
         self.block_exit_flags = (self.memory.overwrite_pending() as u8) << OVERWRITE_PENDING_BIT
             | ((self.halt_mode() == HaltMode::Halted) as u8) << HALTED_BIT
+            | (self.frame_completed as u8) << FRAME_ENDED_BIT
             | (self.io_registers.interrupt_controller().interrupt_pending() as u8) << INTERRUPT_PENDING_BIT;
     }
 }

@@ -10,7 +10,7 @@ use tile::{TILE_HEIGHT, TILE_WIDTH};
 use window::Window;
 
 use crate::{
-    events::{FutureGbcEvent, GbcEvent, InterruptEvent, PpuEvent},
+    events::{GbcEvent, InterruptEvent, PpuEvent},
     ppu::{
         background::BgMapAttributes,
         oam::{OAM_SIZE, Oam},
@@ -62,7 +62,7 @@ pub struct Ppu {
     interrupt_line: bool,
     gb_mode: GbMode,
     scheduler: Rc<RefCell<Scheduler<GbcEvent>>>,
-    events: Vec<FutureGbcEvent>,
+    events: Vec<(GbcEvent, usize)>,
 }
 
 impl SystemMemoryAccess for Ppu {

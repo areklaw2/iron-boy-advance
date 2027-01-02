@@ -56,5 +56,3 @@ impl SystemEvent for GbcEvent {
         }
     }
 }
-
-pub type FutureGbcEvent = (GbcEvent, usize);

@@ -31,7 +31,9 @@ const BANKED_REGISTERS: u16 = 0x7F00;
 
 pub const OVERWRITE_PENDING_BIT: u32 = 0;
 pub const HALTED_BIT: u32 = 1;
-pub const INTERRUPT_PENDING_BIT: u32 = 2;
+pub const FRAME_ENDED_BIT: u32 = 2;
+pub const INTERRUPT_PENDING_BIT: u32 = 3;
+
 const IRQ_DISABLE_BIT: u32 = 7;
 
 #[derive(Debug, Clone, Copy)]

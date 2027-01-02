@@ -68,12 +68,18 @@ pub enum GbaEvent {
     Dma(DmaEvent),
     Cartridge(CartridgeEvent),
     Keypad(KeypadEvent),
+    FrameCompleted,
 }
 
 impl SystemEvent for GbaEvent {
     fn priority(&self) -> u8 {
         match self {
-            GbaEvent::Interrupt(_) | GbaEvent::Ppu(_) | GbaEvent::Apu(_) | GbaEvent::Cartridge(_) | GbaEvent::Keypad(_) => 0,
+            GbaEvent::FrameCompleted
+            | GbaEvent::Interrupt(_)
+            | GbaEvent::Ppu(_)
+            | GbaEvent::Apu(_)
+            | GbaEvent::Cartridge(_)
+            | GbaEvent::Keypad(_) => 0,
             GbaEvent::Dma(dma_event) => match dma_event {
                 DmaEvent::Activate { .. } => 0,
                 DmaEvent::Request(_) => 1,
@@ -87,5 +93,3 @@ impl SystemEvent for GbaEvent {
         }
     }
 }
-
-pub type FutureGbaEvent = (GbaEvent, usize);

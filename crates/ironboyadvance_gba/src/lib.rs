@@ -118,6 +118,7 @@ impl<E: ExecutionStrategy<SystemBus>> System for GameBoyAdvance<E> {
         let start_time = self.scheduler.borrow().elapsed_cycles();
         let target = cycles.saturating_sub(overshoot);
         let end_time = start_time + target;
+        self.arm7tdmi.bus_mut().schedule_frame_completed_event(end_time);
 
         while self.scheduler.borrow().elapsed_cycles() < end_time {
             self.cycle();
