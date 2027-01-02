@@ -20,6 +20,21 @@ pub unsafe extern "C" fn multiplier_array_cycles<I: MemoryInterface>(cpu: *mut A
     }
 }
 
+pub unsafe extern "C" fn advance_and_record_instruction_fetch<I: MemoryInterface + JitInterface>(
+    cpu: *mut Arm7tdmiCpu<I>,
+    address: u32,
+    encoding: u32,
+    access_pattern: u32,
+    cpu_state: u32,
+) {
+    let cpu = unsafe { &mut *cpu };
+    match CpuState::from_bits(cpu_state as u8) {
+        CpuState::Arm => cpu.advance_pc_arm(),
+        CpuState::Thumb => cpu.advance_pc_thumb(),
+    }
+    unsafe { record_instruction_fetch::<I>(cpu, address, encoding, access_pattern, cpu_state) }
+}
+
 pub unsafe extern "C" fn record_instruction_fetch<I: MemoryInterface + JitInterface>(
     cpu: *mut Arm7tdmiCpu<I>,
     address: u32,
@@ -28,14 +43,9 @@ pub unsafe extern "C" fn record_instruction_fetch<I: MemoryInterface + JitInterf
     cpu_state: u32,
 ) {
     let cpu = unsafe { &mut *cpu };
-    let cpu_state = CpuState::from_bits(cpu_state as u8);
-    match cpu_state {
-        CpuState::Arm => cpu.advance_pc_arm(),
-        CpuState::Thumb => cpu.advance_pc_thumb(),
-    }
     let pipeline = *cpu.pipeline();
     cpu.set_next_access_pattern(access_pattern as u8);
     cpu.bus_mut()
-        .record_instruction_fetch(address, encoding, access_pattern as u8, cpu_state);
+        .record_instruction_fetch(address, encoding, access_pattern as u8, CpuState::from_bits(cpu_state as u8));
     cpu.set_pipeline([pipeline[1], encoding]);
 }

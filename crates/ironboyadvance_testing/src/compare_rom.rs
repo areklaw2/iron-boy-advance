@@ -3,6 +3,7 @@ use std::error::Error;
 use ironboyadvance::RECORDING_UNIX_SECONDS;
 use ironboyadvance_arm7tdmi_interpreter::Interpreter;
 use ironboyadvance_arm7tdmi_jit::JitCompiler;
+use ironboyadvance_common::system::System;
 use ironboyadvance_gba::{CYCLES_PER_FRAME, GameBoyAdvance, TraceLine};
 
 use crate::{
@@ -49,10 +50,8 @@ pub fn compare_rom(
     let mut compared_lines = 0;
     let mut next_progress = PROGRESS_CYCLES;
     while jit.elapsed_cycles() < end {
-        jit.cycle();
-        while interpreter.elapsed_cycles() < jit.elapsed_cycles() {
-            interpreter.cycle();
-        }
+        jit.run(CYCLES_PER_FRAME, 0);
+        interpreter.run(CYCLES_PER_FRAME, 0);
 
         let interpreter_lines = interpreter.trace_lines();
         let jit_lines = jit.trace_lines();

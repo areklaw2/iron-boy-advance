@@ -1,7 +1,11 @@
-use dynasmrt::{Assembler, DynasmApi, aarch64::Aarch64Relocation, dynasm};
-use ironboyadvance_arm7tdmi::{CpuAction, cpu::Arm7tdmiCpu, memory::MemoryInterface};
+use dynasmrt::{Assembler, AssemblyOffset, DynasmApi, DynasmLabelApi, aarch64::Aarch64Relocation, dynasm};
+use ironboyadvance_arm7tdmi::{CpuAction, CpuState, cpu::Arm7tdmiCpu, memory::MemoryInterface};
+use ironboyadvance_common::memory::AccessPattern;
 
-use crate::register_cache::RegisterCache;
+use crate::{
+    FRAME_ENDED_BIT, HALTED_BIT, INTERRUPT_PENDING_BIT, IRQ_DISABLE_BIT, JitInterface, OVERWRITE_PENDING_BIT, guest,
+    register_cache::RegisterCache,
+};
 
 pub(crate) mod cpsr;
 pub(crate) mod shift;
@@ -33,6 +37,57 @@ pub(crate) fn emit_epilogue(assembler: &mut Assembler<Aarch64Relocation>) {
         ; ldp x24, x23, [sp], #96
         ; ret
     }
+}
+
+pub(crate) fn emit_exit_check<I: MemoryInterface + JitInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
+    let exit_flags_offset = (Arm7tdmiCpu::<I>::bus_offset() + I::block_exit_flags_offset()) as u32;
+    dynasm! { assembler
+        ; .arch aarch64
+        ; ldrb w0, [x19, #exit_flags_offset]
+        ; tst w0, #1 << OVERWRITE_PENDING_BIT | 1 << HALTED_BIT | 1 << FRAME_ENDED_BIT
+        ; b.ne >leave
+        ; tbz w0, #INTERRUPT_PENDING_BIT, >stay
+        ; tbnz W(CPSR_REGISTER), #IRQ_DISABLE_BIT, >stay
+        ; leave:
+    }
+}
+
+pub(crate) fn emit_link_entry<I: MemoryInterface + JitInterface>(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    fetch_address: u32,
+    encoding: u32,
+    cpu_state: CpuState,
+) -> AssemblyOffset {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; b >block_start
+    }
+    let link_entry = assembler.offset();
+    emit_immediate_32(assembler, 3, (AccessPattern::Instruction | AccessPattern::Sequential) as u32);
+    let fetch = guest::record_instruction_fetch::<I> as *const ();
+    emit_instruction_fetch(assembler, fetch, fetch_address, encoding, cpu_state);
+    dynasm! { assembler
+        ; .arch aarch64
+        ; block_start:
+    }
+    link_entry
+}
+
+pub(crate) fn emit_instruction_fetch(
+    assembler: &mut Assembler<Aarch64Relocation>,
+    fetch: *const (),
+    address: u32,
+    encoding: u32,
+    cpu_state: CpuState,
+) {
+    dynasm! { assembler
+        ; .arch aarch64
+        ; mov x0, x19
+    }
+    emit_immediate_32(assembler, 1, address);
+    emit_immediate_32(assembler, 2, encoding);
+    emit_immediate_32(assembler, 4, cpu_state as u32);
+    emit_call(assembler, fetch);
 }
 
 pub(crate) fn emit_call(assembler: &mut Assembler<Aarch64Relocation>, target: *const ()) {

@@ -1,16 +1,19 @@
-use dynasmrt::{Assembler, AssemblyOffset, DynasmApi, Executor, aarch64::Aarch64Relocation};
-use ironboyadvance_arm7tdmi::{CpuAction, CpuState, ExecutionStrategy, cpu::Arm7tdmiCpu, memory::MemoryInterface};
+use dynasmrt::{Assembler, AssemblyOffset, DynasmApi, Executor, aarch64::Aarch64Relocation, dynasm};
+use ironboyadvance_arm7tdmi::{
+    CpuAction, CpuState, ExecutionStrategy, arm::ArmInstruction, cpu::Arm7tdmiCpu, memory::MemoryInterface,
+    thumb::ThumbInstruction,
+};
 use rustc_hash::FxHashMap;
 use thiserror::Error;
 
-use crate::{
-    arm::compile_arm_block,
-    emit::{emit_load_register, emit_store_dirty_register},
-    thumb::compile_thumb_block,
-};
 pub use crate::{arm::decode_arm, register_cache::RegisterCache, thumb::decode_thumb};
+use crate::{
+    block::{CompiledBlock, compile_block},
+    emit::{emit_load_register, emit_store_dirty_register},
+};
 
 mod arm;
+mod block;
 mod emit;
 mod guest;
 mod register_cache;
@@ -36,11 +39,7 @@ pub const INTERRUPT_PENDING_BIT: u32 = 3;
 
 const IRQ_DISABLE_BIT: u32 = 7;
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct CompiledBlock {
-    offset: AssemblyOffset,
-    end_address: u32,
-}
+type BlockKey = (u32, CpuState);
 
 fn registers_iter(mask: u16) -> impl Iterator<Item = u32> {
     (0..15).filter(move |register| mask & (1 << *register) != 0)
@@ -137,7 +136,8 @@ pub trait JitInterface {
 pub struct JitCompiler {
     assembler: Assembler<Aarch64Relocation>,
     executor: Executor,
-    blocks: FxHashMap<(u32, CpuState), CompiledBlock>,
+    blocks: FxHashMap<BlockKey, CompiledBlock>,
+    links: FxHashMap<BlockKey, Vec<AssemblyOffset>>,
     buffer_start: Option<*const u8>,
     compiled_with_tracing: bool,
 }
@@ -150,6 +150,7 @@ impl JitCompiler {
             assembler,
             executor,
             blocks: FxHashMap::default(),
+            links: FxHashMap::default(),
             buffer_start: None,
             compiled_with_tracing: false,
         })
@@ -166,7 +167,46 @@ impl JitCompiler {
         }
     }
 
+    fn link_block(&mut self, key: BlockKey, block: CompiledBlock) {
+        let mut jump_updates: Vec<(AssemblyOffset, AssemblyOffset)> = match self.links.get(&key) {
+            Some(jumps) => jumps.iter().map(|jump| (*jump, block.link_entry)).collect(),
+            None => vec![],
+        };
+
+        if let Some(link_exit) = block.link_exit {
+            let (_, cpu_state) = key;
+            let target = (link_exit.target_address, cpu_state);
+            self.links.entry(target).or_default().push(link_exit.jump_offset);
+            if let Some(target_block) = self.blocks.get(&target) {
+                jump_updates.push((link_exit.jump_offset, target_block.link_entry));
+            }
+        }
+
+        self.update_jumps(&jump_updates);
+    }
+
+    fn update_jumps(&mut self, jump_updates: &[(AssemblyOffset, AssemblyOffset)]) {
+        if jump_updates.is_empty() {
+            return;
+        }
+
+        self.assembler
+            .alter(|modifier| {
+                for (jump, destination) in jump_updates {
+                    let distance = destination.0 as i32 - jump.0 as i32;
+                    modifier.goto(*jump);
+                    dynasm! { modifier
+                        ; .arch aarch64
+                        ; b #distance
+                    }
+                }
+            })
+            .expect("failed to update jumps in compiled code");
+    }
+
     fn invalidate_overwritten_blocks<I: MemoryInterface + JitInterface>(&mut self, cpu: &mut Arm7tdmiCpu<I>) {
+        let mut removed = vec![];
+
         for address in cpu.bus_mut().take_overwritten_addresses() {
             for index in 0..MAX_BLOCK_INSTRUCTIONS as u32 + 2 {
                 let start_address = (address & !3).wrapping_sub(index * 4);
@@ -175,6 +215,7 @@ impl JitCompiler {
                     && address < block.end_address
                 {
                     self.blocks.remove(&key);
+                    removed.push(key);
                 }
             }
 
@@ -185,13 +226,23 @@ impl JitCompiler {
                     && address < block.end_address
                 {
                     self.blocks.remove(&key);
+                    removed.push(key);
                 }
             }
         }
+
+        let jump_updates: Vec<(AssemblyOffset, AssemblyOffset)> = removed
+            .iter()
+            .filter_map(|key| self.links.get(key))
+            .flatten()
+            .map(|jump| (*jump, AssemblyOffset(jump.0 + 4)))
+            .collect();
+        self.update_jumps(&jump_updates);
     }
 
     pub fn flush_cache(&mut self) {
         self.blocks.clear();
+        self.links.clear();
     }
 
     fn reset(&mut self) {
@@ -234,11 +285,17 @@ impl<I: MemoryInterface + JitInterface> ExecutionStrategy<I> for JitCompiler {
                 cpu.set_pipeline([pipeline[1], next]);
 
                 let start_address = cpu.bus().unmirrored_address(pc.wrapping_sub(8));
-                let block = *self.blocks.entry((start_address, cpu_state)).or_insert_with(|| {
-                    let block = compile_arm_block::<I>(&mut self.assembler, cpu, start_address, encoding);
-                    self.buffer_start = Some(self.executor.lock().ptr(AssemblyOffset(0)));
-                    block
-                });
+                let key = (start_address, cpu_state);
+                let block = match self.blocks.get(&key) {
+                    Some(block) => *block,
+                    None => {
+                        let block = compile_block::<I, ArmInstruction>(&mut self.assembler, cpu, start_address, encoding);
+                        self.buffer_start = Some(self.executor.lock().ptr(AssemblyOffset(0)));
+                        self.blocks.insert(key, block);
+                        self.link_block(key, block);
+                        block
+                    }
+                };
 
                 match self.run(cpu, block) {
                     CpuAction::Advance(access_pattern) => {
@@ -256,11 +313,17 @@ impl<I: MemoryInterface + JitInterface> ExecutionStrategy<I> for JitCompiler {
                 cpu.set_pipeline([pipeline[1], next]);
 
                 let start_address = cpu.bus().unmirrored_address(pc.wrapping_sub(4));
-                let block = *self.blocks.entry((start_address, cpu_state)).or_insert_with(|| {
-                    let block = compile_thumb_block(&mut self.assembler, cpu, start_address, encoding);
-                    self.buffer_start = Some(self.executor.lock().ptr(AssemblyOffset(0)));
-                    block
-                });
+                let key = (start_address, cpu_state);
+                let block = match self.blocks.get(&key) {
+                    Some(block) => *block,
+                    None => {
+                        let block = compile_block::<I, ThumbInstruction>(&mut self.assembler, cpu, start_address, encoding);
+                        self.buffer_start = Some(self.executor.lock().ptr(AssemblyOffset(0)));
+                        self.blocks.insert(key, block);
+                        self.link_block(key, block);
+                        block
+                    }
+                };
 
                 match self.run(cpu, block) {
                     CpuAction::Advance(access_pattern) => {

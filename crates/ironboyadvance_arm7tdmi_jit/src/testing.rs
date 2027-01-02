@@ -22,7 +22,7 @@ impl JitInterface for TestBus {
     }
 
     fn block_exit_flags_offset() -> usize {
-        unimplemented!()
+        std::mem::offset_of!(Self, block_exit_flags)
     }
 
     fn record_instruction_fetch(&mut self, _address: u32, _encoding: u32, _access_pattern: u8, _cpu_state: CpuState) {}

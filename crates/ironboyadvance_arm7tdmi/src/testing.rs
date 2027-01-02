@@ -76,6 +76,7 @@ pub struct TestBus {
     base_address: u32,
     opcode: u32,
     transactions: VecDeque<Transaction>,
+    pub block_exit_flags: u8,
 }
 
 impl TestBus {
@@ -238,6 +239,7 @@ impl TestBus {
             base_address,
             opcode,
             transactions,
+            block_exit_flags: u8::MAX,
         }
     }
 }

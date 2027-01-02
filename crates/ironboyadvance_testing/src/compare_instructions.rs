@@ -9,7 +9,9 @@ use ironboyadvance_arm7tdmi::{
     trace::MemoryAccess,
 };
 use ironboyadvance_arm7tdmi_interpreter::Interpreter;
-use ironboyadvance_arm7tdmi_jit::{Compile, JitCompiler, JitInterface, OVERWRITE_PENDING_BIT, decode_arm, decode_thumb};
+use ironboyadvance_arm7tdmi_jit::{
+    Compile, FRAME_ENDED_BIT, JitCompiler, JitInterface, OVERWRITE_PENDING_BIT, decode_arm, decode_thumb,
+};
 use ironboyadvance_common::{
     memory::{AccessPattern, AccessWidth, SystemMemoryAccess},
     save_state::SaveState,
@@ -46,6 +48,10 @@ impl SimpleBus {
         let exit_length = self.exit_block_after_access.map(|access| access + PIPELINE_FLUSH_FETCHES);
         if exit_length == Some(self.access_log.len()) {
             self.block_exit_flags = 1 << OVERWRITE_PENDING_BIT;
+        }
+
+        if self.access_log.len() >= MAX_ACCESSES {
+            self.block_exit_flags |= 1 << FRAME_ENDED_BIT;
         }
     }
 
@@ -165,6 +171,7 @@ impl SystemMemoryAccess for SimpleBus {
 }
 
 const MAX_INSTRUCTIONS: usize = 32;
+const MAX_ACCESSES: usize = 1024;
 const STARTING_STATE_BYTES: usize = 43 * size_of::<u32>();
 const VALID_MODES: [CpuMode; 7] = [
     CpuMode::User,
@@ -367,7 +374,8 @@ pub fn compare_instructions(test_case: &TestCase) -> Result<Vec<CpuSnapshot>, Bo
         }
 
         block_states.push(jit_state);
-        if jit_cpu.bus().block_exit_flags == 0 {
+        let exit_flags = jit_cpu.bus().block_exit_flags;
+        if exit_flags == 0 || exit_flags & (1 << FRAME_ENDED_BIT) != 0 {
             return Ok(block_states);
         }
     }
