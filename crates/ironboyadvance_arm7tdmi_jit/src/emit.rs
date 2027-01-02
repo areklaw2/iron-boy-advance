@@ -38,6 +38,7 @@ pub(crate) fn emit_epilogue(assembler: &mut Assembler<Aarch64Relocation>) {
     }
 }
 
+#[allow(clippy::useless_conversion)]
 pub(crate) fn emit_exit_check<I: MemoryInterface + JitInterface>(assembler: &mut Assembler<Aarch64Relocation>) {
     let exit_flags_offset = (Arm7tdmiCpu::<I>::bus_offset() + I::block_exit_flags_offset()) as u32;
     dynasm! { assembler
