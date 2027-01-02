@@ -2,6 +2,8 @@
 
 Iron Boy Advance is a Game Boy Advance emulator, written in Rust.
 
+On the aarch64 architecture it runs games with a JIT compiler (dynamic recompiler) that translates the GBA's ARM7TDMI code to native code; other architectures run the interpreter.
+
 ## Features
 
 - [ ] Game Boy Advance Components
@@ -22,7 +24,7 @@ Iron Boy Advance is a Game Boy Advance emulator, written in Rust.
     - [x] Bios
       - [x] Ability to load External BIOS
 - [x] Game Boy/ Game Boy Color support
-- [ ] Just-in-time (JIT) compilation
+- [x] Just-in-time (JIT) compilation
 - [x] Scheduler based game Loop
 - [ ] UI
   - [ ] Desktop frontend
@@ -48,21 +50,22 @@ Iron Boy Advance is a Game Boy Advance emulator, written in Rust.
 You need a Rust toolchain with edition 2024 support. The commands below use [just](https://github.com/casey/just).
 
 ```sh
+just run
 just run-rom path/to/game
 just run-bios path/to/bios path/to/game
 just run-release path/to/bios path/to/game
 ```
 
-`run-release` is an optimized build. The other two are development builds and run slower.
+`run-release` is an optimized build. The others are development builds and run slower.
 
 A ROM can also be dropped onto the window.
 
-| Option          | Short | Description                                                                                                   |
-| --------------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| `--rom <path>`  | `-r`  | ROM to load (GBA, GBC or GB)                                                                                  |
-| `--bios <path>` | `-b`  | External BIOS, remembered for next time                                                                       |
-| `--jit`         | `-j`  | Use the JIT instead of the interpreter. Experimental, aarch64 only, and currently slower than the interpreter |
-| `--debug`       | `-d`  | Also log debug messages                                                                                       |
+| Option          | Short | Description                                                                                                         |
+| --------------- | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| `--rom <path>`  | `-r`  | ROM to load (GBA, GBC or GB)                                                                                        |
+| `--bios <path>` | `-b`  | External BIOS, remembered for next time                                                                             |
+| `--interpreter` | `-i`  | Use the interpreter instead of the JIT, which is the default on aarch64. Other platforms always use the interpreter |
+| `--debug`       | `-d`  | Also log debug messages                                                                                             |
 
 Without an external BIOS only the Divide and Square Root BIOS calls are stubbed, so most GBA games need one.
 
@@ -89,6 +92,20 @@ Warnings and errors are written to `ironboyadvance.log` in the working directory
 | Quit       | Escape  |
 
 Game controllers are also supported.
+
+### Development Commands
+
+| Command                                  | Description                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `just bench <bios> <rom>`                | Print the fps of the interpreter and the JIT                                               |
+| `just compare <bios> <rom>`              | Run the interpreter and the JIT side by side and stop at the first mismatch (aarch64 only) |
+| `just fuzz`                              | Compare the interpreter and the JIT on random instructions (aarch64 only)                  |
+| `just record-inputs <bios> <rom> <name>` | Play a game and save the button presses to `input_recordings/<name>.txt`                   |
+| `just profile <bios> <rom>`              | Profile the emulator                                                                       |
+
+`bench` and `compare` only work with GBA games. They press A and Start on their own, add `--inputs input_recordings/<name>.txt` to replay a recording instead.
+
+`profile` needs [samply](https://github.com/mstange/samply), and `fuzz` needs nightly Rust and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz).
 
 ## Testing
 
@@ -137,12 +154,14 @@ cargo test --workspace
 
 - [NanoBoyAdvance](https://codeberg.org/nba-emu/NanoBoyAdvance) - An awesome project, it really helped me get a lot of the concepts of gba emulation, especially when I was stuck.
 - [mgba](https://github.com/mgba-emu/mgba) - I've been a fan of this project since I knew what an emulator was; it's so awesome.
-- [rustboyadvance-ng](https://github.com/michelhe/rustboyadvance-ng) - the first emulator written in rust I ever came across and it inspired me to start making an emulator.
+- [rustboyadvance-ng](https://github.com/michelhe/rustboyadvance-ng) - The first emulator written in rust I ever came across and it inspired me to start making an emulator.
+- [melonDS](https://github.com/melonDS-emu/melonDS) - Helped me understand how to structure my JIT and what features I should add.
+- [GameRoy](https://github.com/Rodrigodd/gameroy) - Gave me ideas on how to use my interpreter to verify my JIT.
 
 ### Test Suites
 
-- [SingleStepTests/ARM7TDMI](https://github.com/SingleStepTests/ARM7TDMI) - this project was so helpful it gave me a great feedback loop when I was working on the CPU.
-- [GBA Tests](https://github.com/jsmolka/gba-tests) - an essential test suite.
+- [SingleStepTests/ARM7TDMI](https://github.com/SingleStepTests/ARM7TDMI) - This project was so helpful it gave me a great feedback loop when I was working on the CPU.
+- [GBA Tests](https://github.com/jsmolka/gba-tests) - An essential test suite.
 - [armwrestler-gba-fixed](https://github.com/destoer/armwrestler-gba-fixed) - 🦾 I was so happy when I got this to pass.
 
 ### Blogs
@@ -150,10 +169,12 @@ cargo test --workspace
 - [Gregory Gaines' blog](https://www.gregorygaines.com/) - Super helpful posts on decomposing the ARM7TDMI instruction set and scheduler based game loops.
 - [RadDad772's blog](https://raddad772.github.io/) - Great posts about the PPU that really helped TONC click for me.
 - [jsgroth's blog](https://jsgroth.dev/blog/) - Cool posts that helped me improve the sound quality of my emulator.
+- [Rodrigodd's blog](https://rodrigodd.github.io/) - The posts on writing a BF JIT and the GameRoy JIT are how I took the first step.
 
 ### Libraries
 
-- [bitfields-rs](https://github.com/gregorygaines/bitfields-rs) - a crate created by Gregory Gaines (a really awesome dude) that helped me streamline my code.
+- [bitfields-rs](https://github.com/gregorygaines/bitfields-rs) - A crate created by Gregory Gaines (a really awesome dude) that helped me streamline my code.
+- [dynasm-rs](https://github.com/CensoredUsername/dynasm-rs) - Generates all of the machine code for the JIT.
 
 ### GB/GBC Sources
 
