@@ -58,7 +58,7 @@ impl Application {
     pub(crate) fn new(options: LaunchOptions, config: Config, proxy: EventLoopProxy<UserEvent>) -> Self {
         let LaunchOptions {
             rom: rom_path,
-            jit: jit_compilation,
+            interpreter,
             record_inputs,
             ..
         } = options;
@@ -71,7 +71,7 @@ impl Application {
         Self {
             config,
             show_fps: false,
-            jit_compilation,
+            jit_compilation: cfg!(target_arch = "aarch64") && !interpreter,
             record_inputs,
             fps_target: FpsTarget::Native,
             screenshot: None,

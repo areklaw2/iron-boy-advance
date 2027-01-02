@@ -46,7 +46,7 @@ pub struct LaunchOptions {
     #[arg(short, long, action = ArgAction::SetTrue, required = false)]
     debug: bool,
     #[arg(short, long, action = ArgAction::SetTrue, required = false)]
-    jit: bool,
+    interpreter: bool,
     #[arg(long, requires = "rom")]
     record_inputs: Option<PathBuf>,
 }
